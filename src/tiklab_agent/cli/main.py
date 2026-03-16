@@ -60,11 +60,17 @@ def _serve() -> None:
 
 async def _diagnose(description: str) -> None:
     """Create session, run explore+converge, print result."""
+    from tiklab_agent.playbooks import get_default_registry
+
     settings = AgentSettings()
     conn = await get_connection(settings.db_path)
     await init_schema(conn)
 
-    engine = DynamicFlowEngine(db_conn=conn, settings=settings)
+    engine = DynamicFlowEngine(
+        db_conn=conn,
+        settings=settings,
+        registry=get_default_registry(),
+    )
     input_data = ProblemInput(description=description)
 
     print("Starting session...")
@@ -123,10 +129,16 @@ async def _diagnose(description: str) -> None:
 
 async def _approve(session_id: str) -> None:
     """Approve plan for execution."""
+    from tiklab_agent.playbooks import get_default_registry
+
     settings = AgentSettings()
     conn = await get_connection(settings.db_path)
     await init_schema(conn)
-    engine = DynamicFlowEngine(db_conn=conn, settings=settings)
+    engine = DynamicFlowEngine(
+        db_conn=conn,
+        settings=settings,
+        registry=get_default_registry(),
+    )
     from tiklab_agent.store.sessions import load_session
 
     ctx = await load_session(conn, session_id)
@@ -141,10 +153,16 @@ async def _approve(session_id: str) -> None:
 
 async def _reject(session_id: str, reason: str) -> None:
     """Reject the plan."""
+    from tiklab_agent.playbooks import get_default_registry
+
     settings = AgentSettings()
     conn = await get_connection(settings.db_path)
     await init_schema(conn)
-    engine = DynamicFlowEngine(db_conn=conn, settings=settings)
+    engine = DynamicFlowEngine(
+        db_conn=conn,
+        settings=settings,
+        registry=get_default_registry(),
+    )
     from tiklab_agent.store.sessions import load_session
 
     ctx = await load_session(conn, session_id)

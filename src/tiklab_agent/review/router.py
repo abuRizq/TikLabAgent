@@ -22,9 +22,12 @@ def get_settings(request: Request):
 
 
 def get_engine(request: Request) -> DynamicFlowEngine:
+    from tiklab_agent.playbooks import get_default_registry
+
     return DynamicFlowEngine(
         db_conn=request.app.state.db,
         settings=request.app.state.settings,
+        registry=get_default_registry(),
     )
 
 
