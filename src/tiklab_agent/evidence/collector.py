@@ -32,6 +32,16 @@ HOTSPOT_EVIDENCE_TOPICS = [
     "ip_address",
 ]
 
+# User access evidence (user list, groups, policies)
+USER_ACCESS_EVIDENCE_COMMANDS = [
+    RouterCommandSpec(command="/user print detail"),
+    RouterCommandSpec(command="/user group print detail"),
+]
+USER_ACCESS_EVIDENCE_TOPICS = [
+    "user_list",
+    "user_group",
+]
+
 
 async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
     """
@@ -126,6 +136,36 @@ async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
                     raw_output="",
                     collected_at=datetime.now(),
                     collection_method="hotspot_evidence",
+                    error=str(e),
+                )
+            )
+
+    # User access evidence (user list, groups)
+    try:
+        results = await gateway.run_many(USER_ACCESS_EVIDENCE_COMMANDS)
+        for topic, result in zip(USER_ACCESS_EVIDENCE_TOPICS, results):
+            bundle.items.append(
+                EvidenceItem(
+                    id=str(uuid.uuid4()),
+                    source=EvidenceSource.COMMAND_OUTPUT,
+                    topic=topic,
+                    raw_output=result.raw_output if result.success else "",
+                    collected_at=datetime.now(),
+                    collection_method="user_access_evidence",
+                    error=result.error_message if not result.success else None,
+                )
+            )
+    except Exception as e:
+        bundle.missing_sources.append("user_access_evidence")
+        for topic in USER_ACCESS_EVIDENCE_TOPICS:
+            bundle.items.append(
+                EvidenceItem(
+                    id=str(uuid.uuid4()),
+                    source=EvidenceSource.COMMAND_OUTPUT,
+                    topic=topic,
+                    raw_output="",
+                    collected_at=datetime.now(),
+                    collection_method="user_access_evidence",
                     error=str(e),
                 )
             )

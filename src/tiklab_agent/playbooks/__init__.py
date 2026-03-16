@@ -3,6 +3,7 @@
 from tiklab_agent.playbooks.registry import PlaybookRegistry
 from tiklab_agent.playbooks.dual_wan import DualWanRepairPlaybook
 from tiklab_agent.playbooks.hotspot import HotspotRecoveryPlaybook
+from tiklab_agent.playbooks.user_access import UserAccessRepairPlaybook
 
 
 def get_default_registry() -> PlaybookRegistry:
@@ -10,4 +11,5 @@ def get_default_registry() -> PlaybookRegistry:
     registry = PlaybookRegistry()
     registry.register(DualWanRepairPlaybook())
     registry.register(HotspotRecoveryPlaybook())
+    registry.register(UserAccessRepairPlaybook())
     return registry

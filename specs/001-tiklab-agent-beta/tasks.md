@@ -150,9 +150,9 @@
 
 ### Implementation for User Story 5
 
-- [ ] T060 [P] [US5] Implement `AssignExistingUserToGroup` capsule in `src/tiklab_agent/actions/user_caps.py` — parameterized by username, target group; inverse restores original group from snapshot; connectivity impact `none`; risk `medium`; includes lockout-risk precondition (check that at least one other full-access admin remains) (depends on T016)
-- [ ] T061 [US5] Implement UserAccessRepairPlaybook in `src/tiklab_agent/playbooks/user_access.py` — `PlaybookManifest` (id `user_access_repair`, domain `administrative_control_safety`, intents `access_denied`/`user_locked_out`/`wrong_permissions`/`group_mismatch`), `collect_evidence()` (user list, group list, group policies, active sessions), `diagnose()` (group mismatch detection, privilege conflict detection, lockout risk analysis), `build_plan()` (select capsule from T060, block if lockout risk), `health_checks()` (verify user can authenticate, verify policy applies), `rollback_plan()` (return `RollbackPlan`) (depends on T018, T060)
-- [ ] T062 [US5] Register UserAccessRepairPlaybook in `src/tiklab_agent/playbooks/__init__.py` (depends on T018, T061)
+- [x] T060 [P] [US5] Implement `AssignExistingUserToGroup` capsule in `src/tiklab_agent/actions/user_caps.py` — parameterized by username, target group; inverse restores original group from snapshot; connectivity impact `none`; risk `medium`; includes lockout-risk precondition (check that at least one other full-access admin remains) (depends on T016)
+- [x] T061 [US5] Implement UserAccessRepairPlaybook in `src/tiklab_agent/playbooks/user_access.py` — `PlaybookManifest` (id `user_access_repair`, domain `administrative_control_safety`, intents `access_denied`/`user_locked_out`/`wrong_permissions`/`group_mismatch`), `collect_evidence()` (user list, group list, group policies, active sessions), `diagnose()` (group mismatch detection, privilege conflict detection, lockout risk analysis), `build_plan()` (select capsule from T060, block if lockout risk), `health_checks()` (verify user can authenticate, verify policy applies), `rollback_plan()` (return `RollbackPlan`) (depends on T018, T060)
+- [x] T062 [US5] Register UserAccessRepairPlaybook in `src/tiklab_agent/playbooks/__init__.py` (depends on T018, T061)
 
 **Checkpoint**: US5 complete — user access repair works end-to-end. Group mismatch fixed safely with lockout-risk guards.
 
