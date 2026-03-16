@@ -11,16 +11,24 @@ from tiklab_agent.approval.controller import (
 )
 from tiklab_agent.audit.ledger import AuditLedger
 from tiklab_agent.config import AgentSettings, RouterConnection
-from tiklab_agent.domain.enums import ApprovalState, FlowPhase
+from tiklab_agent.domain.enums import ApprovalState, ExecutionOutcome, FlowPhase
 from tiklab_agent.domain.models import (
     ConvergeResult,
     DiagnosisOutcome,
     ProblemInput,
+    ReconnectResult,
+    RecoveryResult,
     SessionContext,
 )
 from tiklab_agent.execution.executor import execute_plan
 from tiklab_agent.execution.preflight import run_preflight
-from tiklab_agent.flow.states import run_advisory, run_converge, run_explore
+from tiklab_agent.flow.states import (
+    run_advisory,
+    run_converge,
+    run_explore,
+    run_recover,
+    run_reconnect_pending,
+)
 from tiklab_agent.flow.transitions import validate_transition
 from tiklab_agent.playbooks.registry import PlaybookRegistry
 from tiklab_agent.routeros.gateway import RouterConnectionError
@@ -300,6 +308,30 @@ class DynamicFlowEngine:
                 artifacts_root=self._settings.artifacts_dir,
             )
             ctx.execution = result
+            if result.outcome == ExecutionOutcome.DISCONNECT:
+                ctx.phase = FlowPhase.RECONNECT_PENDING
+                ctx.updated_at = datetime.now()
+                await save_session(self._conn, ctx)
+                await self._ledger.record(
+                    ctx.id,
+                    FlowPhase.ACT,
+                    "execute_disconnect",
+                    outputs={"outcome": "disconnect"},
+                    outcome="disconnect",
+                )
+                return result
+            if result.outcome == ExecutionOutcome.POST_CHECK_FAILED:
+                ctx.phase = FlowPhase.RECOVER
+                ctx.updated_at = datetime.now()
+                await save_session(self._conn, ctx)
+                await self._ledger.record(
+                    ctx.id,
+                    FlowPhase.ACT,
+                    "execute_post_check_failed",
+                    outputs={"outcome": "post_check_failed"},
+                    outcome="post_check_failed",
+                )
+                return result
             ctx.phase = FlowPhase.ADVISORY  # terminal for success
             ctx.updated_at = datetime.now()
             await save_session(self._conn, ctx)
@@ -311,5 +343,86 @@ class DynamicFlowEngine:
                 outcome=result.outcome.value,
             )
             return result
+        finally:
+            await gateway.disconnect()
+
+    async def reconnect(self, ctx: SessionContext) -> ReconnectResult | None:
+        """Wait for SSH reconnect within max_disconnect_seconds, verify identity."""
+        validate_transition(ctx.phase, FlowPhase.RECONNECT_PENDING)
+        if ctx.plan is None or ctx.execution is None:
+            return None
+        capsule_by_id = {c.id: c for c in ctx.plan.capsules}
+        last_record = (
+            ctx.execution.capsule_records[-1]
+            if ctx.execution.capsule_records
+            else None
+        )
+        cap = (
+            capsule_by_id.get(last_record.capsule_id)
+            if last_record
+            else None
+        )
+        timeout_s = cap.max_disconnect_seconds if cap else 30
+        gateway = self._gateway_for(ctx)
+        try:
+            next_phase, verified = await run_reconnect_pending(
+                ctx, gateway, max_disconnect_seconds=timeout_s
+            )
+            ctx.phase = next_phase
+            ctx.updated_at = datetime.now()
+            await save_session(self._conn, ctx)
+            await self._ledger.record(
+                ctx.id,
+                FlowPhase.RECONNECT_PENDING,
+                "reconnect_complete",
+                outputs={"outcome": ctx.reconnect.outcome.value if ctx.reconnect else "unknown"},
+                outcome=ctx.reconnect.outcome.value if ctx.reconnect else "unknown",
+            )
+            if verified and next_phase == FlowPhase.ACT:
+                result = await execute_plan(
+                    gateway,
+                    ctx.plan,
+                    ctx,
+                    ledger=self._ledger,
+                    artifacts_root=self._settings.artifacts_dir,
+                    resume_after=last_record.capsule_id if last_record else None,
+                )
+                ctx.execution = result
+                if result.outcome == ExecutionOutcome.DISCONNECT:
+                    ctx.phase = FlowPhase.RECONNECT_PENDING
+                elif result.outcome == ExecutionOutcome.POST_CHECK_FAILED:
+                    ctx.phase = FlowPhase.RECOVER
+                else:
+                    ctx.phase = FlowPhase.ADVISORY
+                ctx.updated_at = datetime.now()
+                await save_session(self._conn, ctx)
+            return ctx.reconnect
+        finally:
+            await gateway.disconnect()
+
+    async def recover(self, ctx: SessionContext) -> RecoveryResult | None:
+        """Apply inverse capsules in reverse order. Escalate to advisory if recovery fails."""
+        validate_transition(ctx.phase, FlowPhase.RECOVER)
+        if ctx.plan is None or ctx.execution is None:
+            return None
+        gateway = self._gateway_for(ctx)
+        try:
+            await gateway.connect()
+            next_phase = await run_recover(ctx, gateway, ledger=self._ledger)
+            ctx.phase = next_phase
+            ctx.updated_at = datetime.now()
+            await save_session(self._conn, ctx)
+            await self._ledger.record(
+                ctx.id,
+                FlowPhase.RECOVER,
+                "recover_complete",
+                outputs={"outcome": ctx.recovery.outcome.value if ctx.recovery else "unknown"},
+                outcome=ctx.recovery.outcome.value if ctx.recovery else "unknown",
+            )
+            if next_phase == FlowPhase.ADVISORY and ctx.recovery:
+                await run_advisory(ctx, llm_model=self._settings.llm_model)
+                ctx.updated_at = datetime.now()
+                await save_session(self._conn, ctx)
+            return ctx.recovery
         finally:
             await gateway.disconnect()

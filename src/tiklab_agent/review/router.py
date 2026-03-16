@@ -253,6 +253,52 @@ async def reject_plan(
     )
 
 
+@router.post("/sessions/{session_id}/reconnect")
+async def run_reconnect(
+    session_id: str,
+    request: Request,
+    engine: DynamicFlowEngine = Depends(get_engine),
+):
+    """Wait for SSH reconnect and resume execution (US6)."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if ctx.phase != FlowPhase.RECONNECT_PENDING:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Session not in reconnect pending (phase={ctx.phase})",
+        )
+    await engine.reconnect(ctx)
+    return RedirectResponse(
+        url=f"/sessions/{session_id}/execution/view",
+        status_code=303,
+    )
+
+
+@router.post("/sessions/{session_id}/recover")
+async def run_recover(
+    session_id: str,
+    request: Request,
+    engine: DynamicFlowEngine = Depends(get_engine),
+):
+    """Run rollback (inverse capsules) when post-check failed (US6)."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if ctx.phase != FlowPhase.RECOVER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Session not in recover (phase={ctx.phase})",
+        )
+    await engine.recover(ctx)
+    return RedirectResponse(
+        url=f"/sessions/{session_id}/diagnosis/view",
+        status_code=303,
+    )
+
+
 @router.post("/sessions/{session_id}/execute")
 async def run_execute(
     session_id: str,

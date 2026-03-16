@@ -1,9 +1,9 @@
-"""Flow states: ExploreState, ConvergeState, AdvisoryState, PendingApprovalState, ActState (US1+US2)."""
+"""Flow states: ExploreState, ConvergeState, AdvisoryState, PendingApprovalState, ActState, ReconnectPendingState, RecoverState (US1+US2+US6)."""
 
 import uuid
 from datetime import datetime
 
-from tiklab_agent.domain.enums import DiagnosisOutcome, FlowPhase
+from tiklab_agent.domain.enums import DiagnosisOutcome, FlowPhase, ReconnectOutcome
 from tiklab_agent.domain.models import (
     DiagnosisResult,
     Hypothesis,
@@ -18,6 +18,8 @@ from tiklab_agent.reasoning.advisory_agent import generate_advisory
 from tiklab_agent.reasoning.hypothesis_agent import rank_hypotheses
 from tiklab_agent.reasoning.intent_agent import normalize_intent
 from tiklab_agent.routeros.gateway import RouterGateway
+from tiklab_agent.rollback.reconnect import wait_for_reconnect
+from tiklab_agent.rollback.orchestrator import execute_rollback
 
 
 async def run_explore(
@@ -170,6 +172,53 @@ async def run_converge(
         ctx.approval = create_approval_ticket(plan)
         return DiagnosisOutcome.PLAN_READY, FlowPhase.PENDING_APPROVAL, best_playbook.manifest.id
     return DiagnosisOutcome.ADVISORY_ONLY, FlowPhase.ADVISORY, None
+
+
+async def run_reconnect_pending(
+    ctx: SessionContext,
+    gateway: RouterGateway,
+    max_disconnect_seconds: int,
+) -> tuple[FlowPhase, bool]:
+    """
+    ReconnectPendingState: wait for SSH reconnect, verify identity.
+    Returns (next_phase, identity_verified).
+    - RECONNECTED_VERIFIED -> ACT, True
+    - RECONNECTED_IDENTITY_MISMATCH, RECONNECTED_CHECK_FAILED, TIMEOUT -> ADVISORY, False
+    """
+    if ctx.plan is None or ctx.router_identity is None:
+        return FlowPhase.ADVISORY, False
+    result = await wait_for_reconnect(
+        gateway,
+        timeout_s=max_disconnect_seconds,
+        expected_fingerprint=ctx.plan.target_router_fingerprint,
+    )
+    ctx.reconnect = result
+    if result.outcome == ReconnectOutcome.RECONNECTED_VERIFIED:
+        return FlowPhase.ACT, True
+    return FlowPhase.ADVISORY, False
+
+
+async def run_recover(
+    ctx: SessionContext,
+    gateway: RouterGateway,
+    *,
+    ledger,
+) -> FlowPhase:
+    """
+    RecoverState: execute inverse capsules in reverse order.
+    Returns next_phase: ADVISORY (recovered or partial/failed).
+    """
+    if ctx.plan is None or ctx.execution is None:
+        return FlowPhase.ADVISORY
+    result = await execute_rollback(
+        gateway,
+        ctx.plan,
+        ctx.execution,
+        ctx,
+        ledger=ledger,
+    )
+    ctx.recovery = result
+    return FlowPhase.ADVISORY
 
 
 async def run_advisory(
