@@ -10,18 +10,13 @@ class InvalidTransitionError(Exception):
 def can_explore_to_converge(ctx) -> bool:
     """EXPLORE → CONVERGE: sufficient evidence collected."""
     return (
-        ctx.phase == FlowPhase.EXPLORE
-        and ctx.evidence is not None
-        and len(ctx.evidence.items) > 0
+        ctx.phase == FlowPhase.EXPLORE and ctx.evidence is not None and len(ctx.evidence.items) > 0
     )
 
 
 def can_converge_to_explore(ctx) -> bool:
     """CONVERGE → EXPLORE: contradictions detected, under max iterations."""
-    return (
-        ctx.phase == FlowPhase.CONVERGE
-        and ctx.explore_iterations < ctx.max_explore_iterations
-    )
+    return ctx.phase == FlowPhase.CONVERGE and ctx.explore_iterations < ctx.max_explore_iterations
 
 
 def can_converge_to_advisory(ctx) -> bool:
@@ -59,6 +54,4 @@ def validate_transition(from_phase: FlowPhase, to_phase: FlowPhase) -> None:
         FlowPhase.ADVISORY: [],  # terminal
     }
     if to_phase not in allowed.get(from_phase, []):
-        raise InvalidTransitionError(
-            f"Invalid transition: {from_phase.value} → {to_phase.value}"
-        )
+        raise InvalidTransitionError(f"Invalid transition: {from_phase.value} → {to_phase.value}")

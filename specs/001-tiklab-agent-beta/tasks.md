@@ -183,12 +183,12 @@
 
 **Purpose**: Final integration, error handling hardening, review UI completion
 
-- [ ] T069 [P] Add structured logging throughout `src/tiklab_agent/` — use Python `logging` with JSON formatter, log phase transitions, evidence collection, hypothesis ranking, plan compilation, approval events, execution steps, rollback events
-- [ ] T070 [P] Harden error handling in `src/tiklab_agent/routeros/scrapli_gateway.py` — graceful degradation on command errors (unsupported commands, parse failures), connection retry with backoff, clean session teardown on unexpected errors
-- [ ] T071 [P] Add domain model validators in `src/tiklab_agent/domain/models.py` — comprehensive review and audit pass for all validators: verify/extend `CapsuleDefinition` (T016 implements initial; T071 audits), add `ActionPlan` validator (reject capsules with `MANAGEMENT_PATH_CHANGE` or `UNSAFE_UNKNOWN`, verify `target_router_fingerprint` is set), add `ApprovalTicket` validator (expiry must be future)
-- [ ] T072 Review UI integration pass — verify all templates render correctly with real data from each user story flow, add error state templates, add navigation between session → diagnosis → plan → execution views
-- [ ] T073 Run quickstart.md validation — follow quickstart.md from scratch, verify setup, configuration, first run, CLI commands, and review UI all work
-- [ ] T074 Code cleanup — remove dead code, verify all `__init__.py` exports are correct, ensure consistent import style throughout
+- [x] T069 [P] Add structured logging throughout `src/tiklab_agent/` — use Python `logging` with JSON formatter, log phase transitions, evidence collection, hypothesis ranking, plan compilation, approval events, execution steps, rollback events
+- [x] T070 [P] Harden error handling in `src/tiklab_agent/routeros/scrapli_gateway.py` — graceful degradation on command errors (unsupported commands, parse failures), connection retry with backoff, clean session teardown on unexpected errors
+- [x] T071 [P] Add domain model validators in `src/tiklab_agent/domain/models.py` — comprehensive review and audit pass for all validators: verify/extend `CapsuleDefinition` (T016 implements initial; T071 audits), add `ActionPlan` validator (reject capsules with `MANAGEMENT_PATH_CHANGE` or `UNSAFE_UNKNOWN`, verify `target_router_fingerprint` is set), add `ApprovalTicket` validator (expiry must be future)
+- [x] T072 Review UI integration pass — verify all templates render correctly with real data from each user story flow, add error state templates, add navigation between session → diagnosis → plan → execution views
+- [x] T073 Run quickstart.md validation — follow quickstart.md from scratch, verify setup, configuration, first run, CLI commands, and review UI all work
+- [x] T074 Code cleanup — remove dead code, verify all `__init__.py` exports are correct, ensure consistent import style throughout
 
 ---
 

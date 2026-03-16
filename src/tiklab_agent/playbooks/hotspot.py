@@ -3,6 +3,7 @@
 import re
 from datetime import datetime, timedelta
 
+from tiklab_agent.actions.hotspot_caps import RepairBridgeBinding, RepairHotspotProfile
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import DiagnosisOutcome, RiskLevel
 from tiklab_agent.domain.models import (
@@ -18,9 +19,6 @@ from tiklab_agent.domain.models import (
     RollbackPlan,
     SessionContext,
 )
-from tiklab_agent.actions.hotspot_caps import RepairBridgeBinding, RepairHotspotProfile
-from tiklab_agent.playbooks.protocol import Playbook
-
 
 # Hypothesis IDs used by build_plan to select capsules
 H_BRIDGE_BINDING = "hotspot_bridge_binding_missing"
@@ -360,9 +358,7 @@ class HotspotRecoveryPlaybook:
         if not plan.capsules:
             raise ValueError("Plan has no capsules")
 
-    def preflight(
-        self, ctx: SessionContext, plan: ActionPlan
-    ) -> PreflightResult:
+    def preflight(self, ctx: SessionContext, plan: ActionPlan) -> PreflightResult:
         """Preflight runs via execution layer; return pass for playbook-level check."""
         return PreflightResult(
             passed=True,

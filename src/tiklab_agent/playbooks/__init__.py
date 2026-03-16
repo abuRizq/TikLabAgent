@@ -1,8 +1,8 @@
 """Playbook protocol and registry."""
 
-from tiklab_agent.playbooks.registry import PlaybookRegistry
 from tiklab_agent.playbooks.dual_wan import DualWanRepairPlaybook
 from tiklab_agent.playbooks.hotspot import HotspotRecoveryPlaybook
+from tiklab_agent.playbooks.registry import PlaybookRegistry
 from tiklab_agent.playbooks.user_access import UserAccessRepairPlaybook
 
 

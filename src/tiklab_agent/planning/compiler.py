@@ -8,12 +8,11 @@ from tiklab_agent.domain.models import (
     CapsuleDefinition,
     DiagnosisResult,
 )
+from tiklab_agent.log import get_logger
+from tiklab_agent.planning.constraint import validate_capsules_for_execution
 from tiklab_agent.playbooks.protocol import Playbook
 
-from tiklab_agent.planning.constraint import (
-    is_executable_connectivity_impact,
-    validate_capsules_for_execution,
-)
+logger = get_logger("planning.compiler")
 
 
 class PlanCompilationError(Exception):
@@ -32,6 +31,13 @@ async def compile_plan(
     Rejects MANAGEMENT_PATH_CHANGE and UNSAFE_UNKNOWN capsules.
     """
     plan = await playbook.build_plan(ctx)
+    logger.info(
+        "plan_built",
+        extra={
+            "playbook_id": playbook.manifest.id,
+            "capsules_count": len(plan.capsules),
+        },
+    )
 
     # Filter out non-executable capsules
     executable_capsules: list[CapsuleDefinition] = []
@@ -58,7 +64,7 @@ async def compile_plan(
     fingerprint = ctx.router_identity.fingerprint if ctx.router_identity else "unknown"
     expires_at = datetime.now() + timedelta(seconds=approval_expiry_seconds)
 
-    return ActionPlan(
+    compiled = ActionPlan(
         id=plan.id,
         session_id=plan.session_id,
         playbook_id=plan.playbook_id,
@@ -70,3 +76,12 @@ async def compile_plan(
         created_at=datetime.now(),
         expires_at=expires_at,
     )
+    logger.info(
+        "plan_compiled",
+        extra={
+            "plan_id": compiled.id,
+            "session_id": compiled.session_id,
+            "capsules_count": len(executable_capsules),
+        },
+    )
+    return compiled

@@ -15,9 +15,13 @@
             margin-left: auto;
             margin-right: auto;
         }
-        header { margin-bottom: 1.5rem; }
+        header { margin-bottom: 1.5rem; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
         nav a { margin-right: 1rem; }
+        nav .breadcrumb { color: #666; font-size: 0.9em; }
+        nav .breadcrumb a { color: #0066cc; }
         main { min-height: 20rem; }
+        .error-box { background: #fee; border: 1px solid #c00; padding: 1rem; margin: 1rem 0; border-radius: 4px; }
+        .phase-badge { display: inline-block; padding: 0.2em 0.5em; background: #e0e0e0; border-radius: 4px; font-size: 0.9em; }
     </style>
     {% block head %}{% endblock %}
 </head>
@@ -25,6 +29,7 @@
     <header>
         <nav>
             <a href="/">TikLabAgent</a>
+            {% block nav_breadcrumb %}{% endblock %}
         </nav>
     </header>
     <main>

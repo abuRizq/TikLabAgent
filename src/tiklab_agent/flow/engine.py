@@ -5,16 +5,19 @@ from datetime import datetime
 
 from tiklab_agent.approval.controller import (
     approve as approve_ticket,
+)
+from tiklab_agent.approval.controller import (
     invalidate_on_drift,
-    reject as reject_ticket,
     validate_approval_for_execution,
 )
+from tiklab_agent.approval.controller import (
+    reject as reject_ticket,
+)
 from tiklab_agent.audit.ledger import AuditLedger
-from tiklab_agent.config import AgentSettings, RouterConnection
+from tiklab_agent.config import AgentSettings
 from tiklab_agent.domain.enums import ApprovalState, ExecutionOutcome, FlowPhase
 from tiklab_agent.domain.models import (
     ConvergeResult,
-    DiagnosisOutcome,
     ProblemInput,
     ReconnectResult,
     RecoveryResult,
@@ -26,14 +29,17 @@ from tiklab_agent.flow.states import (
     run_advisory,
     run_converge,
     run_explore,
-    run_recover,
     run_reconnect_pending,
+    run_recover,
 )
 from tiklab_agent.flow.transitions import validate_transition
+from tiklab_agent.log import get_logger
 from tiklab_agent.playbooks.registry import PlaybookRegistry
 from tiklab_agent.routeros.gateway import RouterConnectionError
 from tiklab_agent.routeros.scrapli_gateway import ScrapliRouterGateway
-from tiklab_agent.store.sessions import load_session, save_session
+from tiklab_agent.store.sessions import save_session
+
+logger = get_logger("flow.engine")
 
 
 class DynamicFlowEngine:
@@ -79,6 +85,10 @@ class DynamicFlowEngine:
         except RouterConnectionError as e:
             from tiklab_agent.domain.models import AdvisoryResult
 
+            logger.warning(
+                "router_unreachable_at_start",
+                extra={"session_id": session_id, "error": str(e)},
+            )
             ctx = SessionContext(
                 id=session_id,
                 phase=FlowPhase.ADVISORY,
@@ -89,18 +99,18 @@ class DynamicFlowEngine:
                 created_at=now,
                 updated_at=now,
                 advisory_result=AdvisoryResult(
-                session_id=session_id,
-                probable_causes=[],
-                confidence=0.0,
-                anomaly_notes=[f"Router unreachable: {e}"],
-                evidence_summary=[],
-                manual_steps=[
-                    "Verify router host and port.",
-                    "Check SSH connectivity: ssh user@host",
-                    "Ensure RouterOS SSH service is enabled.",
-                ],
-                reason="Router unreachable at session start",
-                created_at=now,
+                    session_id=session_id,
+                    probable_causes=[],
+                    confidence=0.0,
+                    anomaly_notes=[f"Router unreachable: {e}"],
+                    evidence_summary=[],
+                    manual_steps=[
+                        "Verify router host and port.",
+                        "Check SSH connectivity: ssh user@host",
+                        "Ensure RouterOS SSH service is enabled.",
+                    ],
+                    reason="Router unreachable at session start",
+                    created_at=now,
                 ),
             )
             await save_session(self._conn, ctx)
@@ -133,6 +143,10 @@ class DynamicFlowEngine:
             outcome="connected",
             outputs={"fingerprint": identity.fingerprint},
         )
+        logger.info(
+            "session_started",
+            extra={"session_id": session_id, "phase": "explore"},
+        )
         return ctx
 
     async def explore(self, ctx: SessionContext) -> None:
@@ -150,6 +164,10 @@ class DynamicFlowEngine:
                 "explore",
                 outputs={"items_count": len(ctx.evidence.items)},
                 outcome="success",
+            )
+            logger.info(
+                "explore_complete",
+                extra={"session_id": ctx.id, "items_count": len(ctx.evidence.items)},
             )
         finally:
             await gateway.disconnect()
@@ -181,6 +199,13 @@ class DynamicFlowEngine:
                 outcome="contradictions_back_to_explore",
                 outputs={"explore_iterations": ctx.explore_iterations},
             )
+            logger.info(
+                "converge_contradictions",
+                extra={
+                    "session_id": ctx.id,
+                    "explore_iterations": ctx.explore_iterations,
+                },
+            )
             return ConvergeResult(
                 outcome=outcome,
                 next_phase=FlowPhase.EXPLORE,
@@ -190,6 +215,15 @@ class DynamicFlowEngine:
                 reason="Contradictions detected, re-exploring",
             )
 
+        logger.info(
+            "converge_complete",
+            extra={
+                "session_id": ctx.id,
+                "outcome": outcome.value,
+                "next_phase": next_phase.value,
+                "matched_playbook_id": matched_id,
+            },
+        )
         ctx.phase = next_phase
         ctx.updated_at = datetime.now()
         await save_session(self._conn, ctx)
@@ -244,6 +278,10 @@ class DynamicFlowEngine:
         ctx.phase = FlowPhase.ACT
         ctx.updated_at = datetime.now()
         await save_session(self._conn, ctx)
+        logger.info(
+            "approval_granted",
+            extra={"session_id": ctx.id, "approver": approver},
+        )
         await self._ledger.record(
             ctx.id,
             FlowPhase.PENDING_APPROVAL,
@@ -291,10 +329,12 @@ class DynamicFlowEngine:
                     error=preflight.details,
                 )
                 return None
-            valid, reason = validate_approval_for_execution(
-                ctx.approval, ctx.plan, preflight
-            )
+            valid, reason = validate_approval_for_execution(ctx.approval, ctx.plan, preflight)
             if not valid:
+                logger.warning(
+                    "approval_invalidated",
+                    extra={"session_id": ctx.id, "reason": reason},
+                )
                 invalidate_on_drift(ctx.approval)
                 ctx.phase = FlowPhase.CONVERGE
                 ctx.updated_at = datetime.now()
@@ -335,6 +375,10 @@ class DynamicFlowEngine:
             ctx.phase = FlowPhase.ADVISORY  # terminal for success
             ctx.updated_at = datetime.now()
             await save_session(self._conn, ctx)
+            logger.info(
+                "execute_complete",
+                extra={"session_id": ctx.id, "outcome": result.outcome.value},
+            )
             await self._ledger.record(
                 ctx.id,
                 FlowPhase.ACT,
@@ -352,16 +396,8 @@ class DynamicFlowEngine:
         if ctx.plan is None or ctx.execution is None:
             return None
         capsule_by_id = {c.id: c for c in ctx.plan.capsules}
-        last_record = (
-            ctx.execution.capsule_records[-1]
-            if ctx.execution.capsule_records
-            else None
-        )
-        cap = (
-            capsule_by_id.get(last_record.capsule_id)
-            if last_record
-            else None
-        )
+        last_record = ctx.execution.capsule_records[-1] if ctx.execution.capsule_records else None
+        cap = capsule_by_id.get(last_record.capsule_id) if last_record else None
         timeout_s = cap.max_disconnect_seconds if cap else 30
         gateway = self._gateway_for(ctx)
         try:

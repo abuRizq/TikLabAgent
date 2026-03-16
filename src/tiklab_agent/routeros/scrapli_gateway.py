@@ -4,7 +4,11 @@ import asyncio
 import time
 from datetime import datetime
 
-from scrapli.exceptions import ScrapliConnectionError, ScrapliTimeout
+from scrapli.exceptions import (
+    ScrapliCommandFailure,
+    ScrapliConnectionError,
+    ScrapliTimeout,
+)
 from scrapli_community.mikrotik.routeros.async_driver import AsyncMikrotikRouterOSDriver
 
 from tiklab_agent.config import RouterConnection
@@ -17,12 +21,19 @@ from tiklab_agent.domain.models import (
     TelemetryRecord,
     TelemetrySpec,
 )
+from tiklab_agent.log import get_logger
 from tiklab_agent.routeros.gateway import (
     RouterCommandError,
     RouterConnectionError,
-    RouterGateway,
     RouterTimeoutError,
 )
+
+logger = get_logger("routeros.scrapli_gateway")
+
+# Connection retry configuration
+CONNECT_RETRY_ATTEMPTS = 3
+CONNECT_RETRY_BASE_DELAY = 2.0
+CONNECT_RETRY_MAX_DELAY = 10.0
 
 
 class ScrapliRouterGateway:
@@ -33,29 +44,59 @@ class ScrapliRouterGateway:
         self._driver: AsyncMikrotikRouterOSDriver | None = None
 
     async def connect(self) -> None:
-        """Establish SSH session to the router."""
-        try:
-            self._driver = AsyncMikrotikRouterOSDriver(
-                host=self._connection.host,
-                port=self._connection.port,
-                auth_username=self._connection.username,
-                auth_password=self._connection.password or "",
-                auth_private_key=self._connection.ssh_key_path or "",
-                timeout_socket=self._connection.connect_timeout,
-                timeout_transport=self._connection.connect_timeout,
-                transport="asyncssh",
-            )
-            await self._driver.open()
-        except ScrapliConnectionError as e:
-            raise RouterConnectionError(str(e)) from e
-        except ScrapliTimeout as e:
-            raise RouterTimeoutError(str(e)) from e
+        """Establish SSH session to the router with retry and exponential backoff."""
+        last_error: Exception | None = None
+        for attempt in range(1, CONNECT_RETRY_ATTEMPTS + 1):
+            try:
+                self._driver = AsyncMikrotikRouterOSDriver(
+                    host=self._connection.host,
+                    port=self._connection.port,
+                    auth_username=self._connection.username,
+                    auth_password=self._connection.password or "",
+                    auth_private_key=self._connection.ssh_key_path or "",
+                    timeout_socket=self._connection.connect_timeout,
+                    timeout_transport=self._connection.connect_timeout,
+                    transport="asyncssh",
+                )
+                await self._driver.open()
+                logger.info(
+                    "connect_success",
+                    extra={"host": self._connection.host, "attempt": attempt},
+                )
+                return
+            except (ScrapliConnectionError, ScrapliTimeout) as e:
+                last_error = e
+                logger.warning(
+                    "connect_retry",
+                    extra={
+                        "host": self._connection.host,
+                        "attempt": attempt,
+                        "error": str(e),
+                    },
+                )
+                if attempt < CONNECT_RETRY_ATTEMPTS:
+                    delay = min(
+                        CONNECT_RETRY_BASE_DELAY * (2 ** (attempt - 1)),
+                        CONNECT_RETRY_MAX_DELAY,
+                    )
+                    await asyncio.sleep(delay)
+        if last_error:
+            if isinstance(last_error, ScrapliTimeout):
+                raise RouterTimeoutError(str(last_error)) from last_error
+            raise RouterConnectionError(str(last_error)) from last_error
 
     async def disconnect(self) -> None:
-        """Cleanly close the SSH session."""
+        """Cleanly close the SSH session. Handles unexpected errors during teardown."""
         if self._driver:
-            await self._driver.close()
-            self._driver = None
+            try:
+                await self._driver.close()
+            except Exception as e:
+                logger.warning(
+                    "disconnect_error",
+                    extra={"host": self._connection.host, "error": str(e)},
+                )
+            finally:
+                self._driver = None
 
     async def is_connected(self) -> bool:
         """Check if the SSH session is alive."""
@@ -67,7 +108,7 @@ class ScrapliRouterGateway:
             return False
 
     async def run(self, command: RouterCommandSpec) -> RouterCommandResult:
-        """Execute a single command and return the result."""
+        """Execute a single command and return the result. Graceful degradation on errors."""
         if not self._driver:
             raise RouterConnectionError("Not connected")
         start = time.perf_counter()
@@ -79,6 +120,14 @@ class ScrapliRouterGateway:
             )
             elapsed_ms = int((time.perf_counter() - start) * 1000)
             success = not response.failed
+            if response.failed:
+                logger.debug(
+                    "command_failed",
+                    extra={
+                        "command": command.command[:80],
+                        "error": str(response),
+                    },
+                )
             return RouterCommandResult(
                 command=command,
                 raw_output=response.result,
@@ -88,11 +137,33 @@ class ScrapliRouterGateway:
             )
         except ScrapliTimeout as e:
             elapsed_ms = int((time.perf_counter() - start) * 1000)
+            logger.warning(
+                "command_timeout",
+                extra={"command": command.command[:80], "error": str(e)},
+            )
             raise RouterTimeoutError(str(e)) from e
         except ScrapliConnectionError as e:
+            logger.warning("command_connection_lost", extra={"error": str(e)})
             raise RouterConnectionError(str(e)) from e
+        except ScrapliCommandFailure as e:
+            elapsed_ms = int((time.perf_counter() - start) * 1000)
+            logger.warning(
+                "command_failure",
+                extra={"command": command.command[:80], "error": str(e)},
+            )
+            return RouterCommandResult(
+                command=command,
+                raw_output=getattr(e, "result", "") or "",
+                success=False,
+                error_message=str(e),
+                elapsed_ms=elapsed_ms,
+            )
         except Exception as e:
             elapsed_ms = int((time.perf_counter() - start) * 1000)
+            logger.warning(
+                "command_unexpected_error",
+                extra={"command": command.command[:80], "error": str(e)},
+            )
             return RouterCommandResult(
                 command=command,
                 raw_output="",
@@ -101,9 +172,7 @@ class ScrapliRouterGateway:
                 elapsed_ms=elapsed_ms,
             )
 
-    async def run_many(
-        self, commands: list[RouterCommandSpec]
-    ) -> list[RouterCommandResult]:
+    async def run_many(self, commands: list[RouterCommandSpec]) -> list[RouterCommandResult]:
         """Execute multiple commands sequentially."""
         results: list[RouterCommandResult] = []
         for cmd in commands:
@@ -147,9 +216,7 @@ class ScrapliRouterGateway:
                 )
         return entries
 
-    async def collect_telemetry(
-        self, spec: TelemetrySpec
-    ) -> list[TelemetryRecord]:
+    async def collect_telemetry(self, spec: TelemetrySpec) -> list[TelemetryRecord]:
         """Run telemetry collection commands and return structured records."""
         records: list[TelemetryRecord] = []
         results = await self.run_many(spec.commands)
@@ -224,11 +291,13 @@ class ScrapliRouterGateway:
 
     async def fetch_identity(self) -> RouterIdentity:
         """Fetch system identity for fingerprinting."""
-        results = await self.run_many([
-            RouterCommandSpec(command="/system identity print"),
-            RouterCommandSpec(command="/system resource print"),
-            RouterCommandSpec(command="/system routerboard print"),
-        ])
+        results = await self.run_many(
+            [
+                RouterCommandSpec(command="/system identity print"),
+                RouterCommandSpec(command="/system resource print"),
+                RouterCommandSpec(command="/system routerboard print"),
+            ]
+        )
         identity = "unknown"
         version = "unknown"
         serial = None

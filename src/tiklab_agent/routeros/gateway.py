@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from tiklab_agent.domain.commands import RouterCommandSpec, RouterCommandResult
+from tiklab_agent.domain.commands import RouterCommandResult, RouterCommandSpec
 from tiklab_agent.domain.identity import RouterIdentity
 from tiklab_agent.domain.models import (
     LogEntry,
@@ -44,9 +44,7 @@ class RouterGateway(Protocol):
         """Execute a single command and return the result."""
         ...
 
-    async def run_many(
-        self, commands: list[RouterCommandSpec]
-    ) -> list[RouterCommandResult]:
+    async def run_many(self, commands: list[RouterCommandSpec]) -> list[RouterCommandResult]:
         """Execute multiple commands sequentially. Stop on critical error."""
         ...
 
@@ -58,9 +56,7 @@ class RouterGateway(Protocol):
         """Fetch recent log entries from /log print."""
         ...
 
-    async def collect_telemetry(
-        self, spec: TelemetrySpec
-    ) -> list[TelemetryRecord]:
+    async def collect_telemetry(self, spec: TelemetrySpec) -> list[TelemetryRecord]:
         """Run telemetry collection commands and return structured records."""
         ...
 

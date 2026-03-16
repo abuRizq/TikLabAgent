@@ -3,8 +3,8 @@
 from tiklab_agent.domain.enums import ConnectivityImpact
 from tiklab_agent.domain.models import (
     CapsuleDefinition,
-    DiagnosisResult,
     DiagnosisOutcome,
+    DiagnosisResult,
 )
 from tiklab_agent.playbooks.protocol import Playbook
 
@@ -31,7 +31,10 @@ def evaluate_execution_eligibility(
         return False, "Diagnosis outcome is not PLAN_READY"
 
     if diagnosis.confidence < confidence_threshold:
-        return False, f"Confidence {diagnosis.confidence:.2f} below threshold {confidence_threshold}"
+        return (
+            False,
+            f"Confidence {diagnosis.confidence:.2f} below threshold {confidence_threshold}",
+        )
 
     if diagnosis.evidence_contradictions:
         return False, "Evidence contradictions detected"

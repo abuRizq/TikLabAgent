@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Session — TikLabAgent{% endblock %}
+{% block nav_breadcrumb %}
+{% if session %}<span class="breadcrumb"> / <a href="/sessions/{{ session.id }}/view">Session {{ session.id[:8] }}…</a></span>{% endif %}
+{% endblock %}
 {% block content %}
-<h1>TikLabAgent</h1>
+<h1>Session</h1>
 <h2>New Session</h2>
 <form action="/sessions" method="post">
     <input type="text" name="description" placeholder="Describe the problem..." style="width: 400px;" required />
@@ -23,11 +26,16 @@
     <button type="submit">Run Diagnosis</button>
 </form>
 {% endif %}
-{% if session.phase == "advisory" or session.diagnosis %}
+{% if session.diagnosis or session.advisory_result %}
 <a href="/sessions/{{ session.id }}/diagnosis/view">View Diagnosis</a>
 {% endif %}
-{% if session.phase == "pending_approval" and session.plan %}
+{% if session.plan %}
+{% if session.diagnosis or session.advisory_result %} | {% endif %}
 <a href="/sessions/{{ session.id }}/plan/view">Review Plan</a>
+{% endif %}
+{% if session.execution or session.phase == "reconnect_pending" or session.phase == "recover" %}
+{% if session.plan or session.diagnosis or session.advisory_result %} | {% endif %}
+<a href="/sessions/{{ session.id }}/execution/view">View Execution</a>
 {% endif %}
 {% else %}
 <p>No session selected.</p>

@@ -78,16 +78,13 @@ class BaseCapsule(ABC):
 
     @property
     @abstractmethod
-    def id(self) -> str:
-        ...
+    def id(self) -> str: ...
 
     @abstractmethod
-    def summary(self) -> str:
-        ...
+    def summary(self) -> str: ...
 
     @abstractmethod
-    def target_selector(self) -> TargetSelector:
-        ...
+    def target_selector(self) -> TargetSelector: ...
 
     def preconditions(self) -> list[Condition]:
         return []
@@ -96,16 +93,13 @@ class BaseCapsule(ABC):
         return []
 
     @abstractmethod
-    def apply(self) -> list[RouterCommandSpec]:
-        ...
+    def apply(self) -> list[RouterCommandSpec]: ...
 
     @abstractmethod
-    def post_checks(self) -> list[HealthCheck]:
-        ...
+    def post_checks(self) -> list[HealthCheck]: ...
 
     @abstractmethod
-    def inverse(self) -> list[RouterCommandSpec]:
-        ...
+    def inverse(self) -> list[RouterCommandSpec]: ...
 
     def connectivity_impact(self) -> ConnectivityImpact:
         return ConnectivityImpact.NONE

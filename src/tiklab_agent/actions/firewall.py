@@ -1,12 +1,12 @@
 """Firewall and NAT capsules for dual-WAN and general rules."""
 
+from tiklab_agent.actions.capsule import BaseCapsule
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import ConnectivityImpact, RiskLevel
 from tiklab_agent.domain.models import (
     HealthCheck,
     TargetSelector,
 )
-from tiklab_agent.actions.capsule import BaseCapsule
 
 
 class AddNatMasquerade(BaseCapsule):
@@ -43,8 +43,8 @@ class AddNatMasquerade(BaseCapsule):
 
     def apply(self) -> list[RouterCommandSpec]:
         cmd = (
-            f'/ip firewall nat add action=masquerade '
-            f'out-interface={self._out_interface} '
+            f"/ip firewall nat add action=masquerade "
+            f"out-interface={self._out_interface} "
             f'comment="{self._comment}"'
         )
         return [RouterCommandSpec(command=cmd, comment=self._comment)]

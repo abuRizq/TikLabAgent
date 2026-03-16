@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Execution — TikLabAgent{% endblock %}
+{% block nav_breadcrumb %}
+{% if session %}<span class="breadcrumb"> / <a href="/sessions/{{ session.id }}/view">Session</a> / <a href="/sessions/{{ session.id }}/diagnosis/view">Diagnosis</a> / <a href="/sessions/{{ session.id }}/plan/view">Plan</a> / Execution</span>{% endif %}
+{% endblock %}
 {% block content %}
 <h1>Execution Result</h1>
 <p><strong>Session:</strong> {{ session.id }}</p>
@@ -36,6 +39,19 @@
 {% else %}
 <p>No execution result yet.</p>
 {% endif %}
-<p><a href="/sessions/{{ session.id }}/plan/view">Back to Plan</a></p>
-<p><a href="/sessions/{{ session.id }}/view">Back to Session</a></p>
+<p>
+  <a href="/sessions/{{ session.id }}/plan/view">← Back to Plan</a>
+  | <a href="/sessions/{{ session.id }}/diagnosis/view">Diagnosis</a>
+  | <a href="/sessions/{{ session.id }}/view">Session</a>
+</p>
+{% if session.phase == "reconnect_pending" %}
+<form action="/sessions/{{ session.id }}/reconnect" method="post">
+  <button type="submit">Retry Reconnect</button>
+</form>
+{% endif %}
+{% if session.phase == "recover" %}
+<form action="/sessions/{{ session.id }}/recover" method="post">
+  <button type="submit">Run Rollback</button>
+</form>
+{% endif %}
 {% endblock %}

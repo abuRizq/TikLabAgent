@@ -15,8 +15,11 @@ from tiklab_agent.domain.models import (
     ExecutionResult,
 )
 from tiklab_agent.health.checks import run_health_checks
+from tiklab_agent.log import get_logger
 from tiklab_agent.routeros.gateway import RouterConnectionError, RouterGateway
-from tiklab_agent.store.artifacts import store_export_baseline, store_backup_ref
+from tiklab_agent.store.artifacts import store_backup_ref, store_export_baseline
+
+logger = get_logger("execution.executor")
 
 
 async def execute_plan(
@@ -49,6 +52,7 @@ async def execute_plan(
 
     if resume_after is None:
         # Capture export baseline and backup before first mutation
+        logger.info("execution_baseline_start", extra={"session_id": ctx.id})
         export_output = await gateway.export_compact()
         store_export_baseline(artifacts_root, ctx.id, export_output)
         backup_name = f"tiklab-pre-{ctx.id[:8]}"
@@ -200,7 +204,6 @@ async def execute_plan(
             if not all_passed:
                 record.outcome = ExecutionOutcome.POST_CHECK_FAILED
                 record.error = "Post-check failed"
-                outcome = ExecutionOutcome.POST_CHECK_FAILED
                 records.append(record)
                 await ledger.record(
                     ctx.id,
@@ -220,6 +223,10 @@ async def execute_plan(
 
             record.outcome = ExecutionOutcome.SUCCESS
             records.append(record)
+            logger.info(
+                "capsule_completed",
+                extra={"session_id": ctx.id, "capsule_id": cap.id},
+            )
             await ledger.record(
                 ctx.id,
                 FlowPhase.ACT,

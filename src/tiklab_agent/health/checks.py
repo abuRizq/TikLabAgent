@@ -2,7 +2,6 @@
 
 import re
 
-from tiklab_agent.domain.commands import RouterCommandResult
 from tiklab_agent.domain.models import HealthCheck
 from tiklab_agent.routeros.gateway import RouterGateway
 

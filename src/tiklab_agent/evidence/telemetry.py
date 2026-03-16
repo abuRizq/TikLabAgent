@@ -6,7 +6,6 @@ from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.models import TelemetryRecord, TelemetrySpec
 from tiklab_agent.routeros.gateway import RouterGateway
 
-
 # Standard telemetry commands for RouterOS diagnosis
 TELEMETRY_SPEC = TelemetrySpec(
     topics=[

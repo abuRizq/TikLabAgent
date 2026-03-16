@@ -46,4 +46,6 @@ async def list_active_sessions(conn) -> list[tuple[str, str, datetime]]:
         """,
     )
     rows = await cursor.fetchall()
-    return [(r["id"], r["problem_description"], datetime.fromisoformat(r["updated_at"])) for r in rows]
+    return [
+        (r["id"], r["problem_description"], datetime.fromisoformat(r["updated_at"])) for r in rows
+    ]

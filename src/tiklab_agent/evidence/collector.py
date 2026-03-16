@@ -8,12 +8,11 @@ from tiklab_agent.domain.enums import EvidenceSource
 from tiklab_agent.domain.models import (
     EvidenceBundle,
     EvidenceItem,
-    ProbeResult,
     ProbeSpec,
-    TelemetryRecord,
 )
 from tiklab_agent.evidence.probes import ProbeRunner
 from tiklab_agent.evidence.telemetry import collect_telemetry
+from tiklab_agent.log import get_logger
 from tiklab_agent.routeros.gateway import RouterGateway
 
 # Hotspot-specific evidence commands (bridge, hotspot, DHCP)
@@ -42,6 +41,8 @@ USER_ACCESS_EVIDENCE_TOPICS = [
     "user_group",
 ]
 
+logger = get_logger("evidence.collector")
+
 
 async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
     """
@@ -53,6 +54,7 @@ async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
         collection_completed_at=None,
         missing_sources=[],
     )
+    logger.info("evidence_collection_started")
 
     # Config export
     try:
@@ -68,6 +70,10 @@ async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
             )
         )
     except Exception as e:
+        logger.warning(
+            "evidence_source_failed",
+            extra={"source": "config_export", "error": str(e)},
+        )
         bundle.missing_sources.append("config_export")
         bundle.items.append(
             EvidenceItem(
@@ -97,6 +103,10 @@ async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
                 )
             )
     except Exception as e:
+        logger.warning(
+            "evidence_source_failed",
+            extra={"source": "telemetry", "error": str(e)},
+        )
         bundle.missing_sources.append("telemetry")
         bundle.items.append(
             EvidenceItem(
@@ -173,9 +183,7 @@ async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
     # Logs
     try:
         logs = await gateway.fetch_logs(limit=100)
-        log_text = "\n".join(
-            f"{l.timestamp} {l.topic} {l.message}" for l in logs
-        )
+        log_text = "\n".join(f"{l.timestamp} {l.topic} {l.message}" for l in logs)
         bundle.items.append(
             EvidenceItem(
                 id=str(uuid.uuid4()),
@@ -240,4 +248,11 @@ async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
         )
 
     bundle.collection_completed_at = datetime.now()
+    logger.info(
+        "evidence_collection_complete",
+        extra={
+            "items_count": len(bundle.items),
+            "missing_sources": bundle.missing_sources,
+        },
+    )
     return bundle

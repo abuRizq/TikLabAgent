@@ -1,7 +1,6 @@
 """PlaybookRegistry for matching playbooks by intent."""
 
 from tiklab_agent.domain.models import Intent
-
 from tiklab_agent.playbooks.protocol import Playbook
 
 

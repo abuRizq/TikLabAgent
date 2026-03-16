@@ -241,7 +241,10 @@ class CapsuleDefinition(BaseModel):
     def validate_max_disconnect_seconds(self) -> "CapsuleDefinition":
         if self.connectivity_impact == ConnectivityImpact.EXPECTED_TRANSIENT_DISCONNECT:
             if self.max_disconnect_seconds is None:
-                msg = "max_disconnect_seconds required when connectivity_impact is EXPECTED_TRANSIENT_DISCONNECT"
+                msg = (
+                    "max_disconnect_seconds required when "
+                    "connectivity_impact is EXPECTED_TRANSIENT_DISCONNECT"
+                )
                 raise ValueError(msg)
         return self
 
@@ -262,6 +265,22 @@ class ActionPlan(BaseModel):
     requires_approval: bool = True
     created_at: datetime
     expires_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def validate_action_plan(self) -> "ActionPlan":
+        """Reject non-executable capsules; verify target_router_fingerprint is set."""
+        if not self.target_router_fingerprint or self.target_router_fingerprint == "unknown":
+            raise ValueError("target_router_fingerprint must be set and non-empty")
+        for cap in self.capsules:
+            if cap.connectivity_impact in (
+                ConnectivityImpact.MANAGEMENT_PATH_CHANGE,
+                ConnectivityImpact.UNSAFE_UNKNOWN,
+            ):
+                raise ValueError(
+                    f"Capsule {cap.id} has non-executable connectivity_impact "
+                    f"{cap.connectivity_impact.value} (advisory-only in beta)"
+                )
+        return self
 
     @computed_field
     @property
@@ -305,6 +324,13 @@ class ApprovalTicket(BaseModel):
     approved_at: datetime | None = None
     approver: str | None = None
     rejection_reason: str | None = None
+
+    @model_validator(mode="after")
+    def validate_expiry_after_created(self) -> "ApprovalTicket":
+        """Expiry must be after created_at for a valid approval window."""
+        if self.expires_at <= self.created_at:
+            raise ValueError("expires_at must be after created_at")
+        return self
 
     @property
     def is_expired(self) -> bool:

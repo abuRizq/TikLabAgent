@@ -1,8 +1,8 @@
 """Flow states: ExploreState, ConvergeState, AdvisoryState, PendingApprovalState, ActState, ReconnectPendingState, RecoverState (US1+US2+US6)."""
 
 import uuid
-from datetime import datetime
 
+from tiklab_agent.approval.controller import create_approval_ticket
 from tiklab_agent.domain.enums import DiagnosisOutcome, FlowPhase, ReconnectOutcome
 from tiklab_agent.domain.models import (
     DiagnosisResult,
@@ -10,16 +10,18 @@ from tiklab_agent.domain.models import (
     SessionContext,
 )
 from tiklab_agent.evidence.collector import collect_evidence
+from tiklab_agent.log import get_logger
 from tiklab_agent.planning.compiler import compile_plan
 from tiklab_agent.planning.constraint import evaluate_execution_eligibility
-from tiklab_agent.approval.controller import create_approval_ticket
 from tiklab_agent.playbooks.registry import PlaybookRegistry
 from tiklab_agent.reasoning.advisory_agent import generate_advisory
 from tiklab_agent.reasoning.hypothesis_agent import rank_hypotheses
 from tiklab_agent.reasoning.intent_agent import normalize_intent
-from tiklab_agent.routeros.gateway import RouterGateway
-from tiklab_agent.rollback.reconnect import wait_for_reconnect
 from tiklab_agent.rollback.orchestrator import execute_rollback
+from tiklab_agent.rollback.reconnect import wait_for_reconnect
+from tiklab_agent.routeros.gateway import RouterGateway
+
+logger = get_logger("flow.states")
 
 
 async def run_explore(
@@ -126,6 +128,13 @@ async def run_converge(
 
     # Rank hypotheses
     if best_result.hypotheses:
+        logger.info(
+            "hypothesis_ranking_start",
+            extra={
+                "playbook_id": best_playbook.manifest.id,
+                "hypotheses_count": len(best_result.hypotheses),
+            },
+        )
         ranked, leading_id = await rank_hypotheses(
             best_result.hypotheses,
             ctx.evidence,
@@ -144,7 +153,10 @@ async def run_converge(
 
     ctx.diagnosis = best_result
 
-    if best_result.outcome == DiagnosisOutcome.PLAN_READY and best_result.confidence >= confidence_threshold:
+    if (
+        best_result.outcome == DiagnosisOutcome.PLAN_READY
+        and best_result.confidence >= confidence_threshold
+    ):
         eligible, reason = evaluate_execution_eligibility(
             best_result, best_playbook, confidence_threshold=confidence_threshold
         )

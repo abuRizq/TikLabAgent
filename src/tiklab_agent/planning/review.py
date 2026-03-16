@@ -57,15 +57,17 @@ class PlanReviewArtifact:
         """List of capsule summary dicts for display."""
         result = []
         for i, cap in enumerate(self.plan.capsules, 1):
-            result.append({
-                "index": i,
-                "id": cap.id,
-                "summary": cap.summary,
-                "commands": [c.command for c in cap.commands],
-                "inverse_steps": [c.command for c in cap.inverse_steps],
-                "connectivity_impact": cap.connectivity_impact.value,
-                "risk_level": cap.risk_level.value,
-            })
+            result.append(
+                {
+                    "index": i,
+                    "id": cap.id,
+                    "summary": cap.summary,
+                    "commands": [c.command for c in cap.commands],
+                    "inverse_steps": [c.command for c in cap.inverse_steps],
+                    "connectivity_impact": cap.connectivity_impact.value,
+                    "risk_level": cap.risk_level.value,
+                }
+            )
         return result
 
     def to_dict(self) -> dict:

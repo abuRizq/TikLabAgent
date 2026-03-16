@@ -4,6 +4,7 @@ from typing import Protocol
 
 from tiklab_agent.domain.models import (
     ActionPlan,
+    DiagnosisResult,
     EvidenceBundle,
     HealthCheck,
     Intent,
@@ -12,8 +13,6 @@ from tiklab_agent.domain.models import (
     RollbackPlan,
     SessionContext,
 )
-
-from tiklab_agent.domain.models import DiagnosisResult
 
 
 class PlanValidationError(Exception):
@@ -48,9 +47,7 @@ class Playbook(Protocol):
         """Validate that the plan satisfies all playbook constraints."""
         ...
 
-    def preflight(
-        self, ctx: SessionContext, plan: ActionPlan
-    ) -> PreflightResult:
+    def preflight(self, ctx: SessionContext, plan: ActionPlan) -> PreflightResult:
         """Run preflight drift check."""
         ...
 

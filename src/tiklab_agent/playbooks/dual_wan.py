@@ -3,6 +3,9 @@
 import re
 from datetime import datetime, timedelta
 
+from tiklab_agent.actions.firewall import AddNatMasquerade
+from tiklab_agent.actions.mangle import AddMangleRule
+from tiklab_agent.actions.route import UpdateRouteDistance
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import DiagnosisOutcome, RiskLevel
 from tiklab_agent.domain.models import (
@@ -18,11 +21,6 @@ from tiklab_agent.domain.models import (
     RollbackPlan,
     SessionContext,
 )
-from tiklab_agent.actions.mangle import AddMangleRule
-from tiklab_agent.actions.route import UpdateRouteDistance
-from tiklab_agent.actions.firewall import AddNatMasquerade
-from tiklab_agent.playbooks.protocol import Playbook
-
 
 # Hypothesis IDs used by build_plan to select capsules
 H_MANGLE_GAP = "pcc_mangle_gap"
@@ -66,11 +64,13 @@ def _parse_routes(raw: str) -> list[dict]:
         gw = re.search(r"gateway=([^\s]+)", line)
         dist = re.search(r"distance=(\d+)", line)
         if dst and gw and dist:
-            routes.append({
-                "dst": dst.group(1),
-                "gateway": gw.group(1),
-                "distance": int(dist.group(1)),
-            })
+            routes.append(
+                {
+                    "dst": dst.group(1),
+                    "gateway": gw.group(1),
+                    "distance": int(dist.group(1)),
+                }
+            )
     return routes
 
 
@@ -153,8 +153,12 @@ class DualWanRepairPlaybook:
 
         # PCC mangle gap: check for mark-connection rules per WAN
         pcc_rules = [r for r in mangle_rules if r.get("action") == "mark-connection"]
-        connection_marks = {r.get("new-connection-mark") for r in pcc_rules if r.get("new-connection-mark")}
-        default_gateways = {r.get("gateway") for r in routes if r.get("dst", "").startswith("0.0.0.0")}
+        connection_marks = {
+            r.get("new-connection-mark") for r in pcc_rules if r.get("new-connection-mark")
+        }
+        default_gateways = {
+            r.get("gateway") for r in routes if r.get("dst", "").startswith("0.0.0.0")
+        }
 
         if len(default_gateways) >= 2 and len(connection_marks) < len(default_gateways):
             h = Hypothesis(
@@ -239,10 +243,12 @@ class DualWanRepairPlaybook:
 
         # PCC mangle gap: add missing mark-connection rule
         if H_MANGLE_GAP in hypothesis_ids:
-            pcc_marks = {r.get("new-connection-mark") for r in mangle_rules if r.get("new-connection-mark")}
+            pcc_marks = {
+                r.get("new-connection-mark") for r in mangle_rules if r.get("new-connection-mark")
+            }
             for i, dr in enumerate(default_routes):
                 gw = dr.get("gateway", "")
-                mark = f"wan{i+1}" if gw else f"wan{i+1}"
+                mark = f"wan{i + 1}" if gw else f"wan{i + 1}"
                 if mark not in pcc_marks:
                     cap = AddMangleRule(
                         ctx.id,
@@ -308,9 +314,7 @@ class DualWanRepairPlaybook:
         if not plan.capsules:
             raise ValueError("Plan has no capsules")
 
-    def preflight(
-        self, ctx: SessionContext, plan: ActionPlan
-    ) -> PreflightResult:
+    def preflight(self, ctx: SessionContext, plan: ActionPlan) -> PreflightResult:
         """Preflight runs via execution layer; return pass for playbook-level check."""
         return PreflightResult(
             passed=True,
@@ -328,7 +332,9 @@ class DualWanRepairPlaybook:
             ),
             HealthCheck(
                 description="Verify default routes",
-                check_command=RouterCommandSpec(command="/ip route print where dst-address=0.0.0.0/0"),
+                check_command=RouterCommandSpec(
+                    command="/ip route print where dst-address=0.0.0.0/0"
+                ),
                 success_pattern="gateway",
                 failure_pattern=None,
             ),

@@ -1,5 +1,6 @@
 """Hotspot recovery capsules: RepairHotspotProfile, RepairBridgeBinding."""
 
+from tiklab_agent.actions.capsule import BaseCapsule
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import ConnectivityImpact, RiskLevel
 from tiklab_agent.domain.models import (
@@ -7,7 +8,6 @@ from tiklab_agent.domain.models import (
     SnapshotSpec,
     TargetSelector,
 )
-from tiklab_agent.actions.capsule import BaseCapsule
 
 
 class RepairHotspotProfile(BaseCapsule):
@@ -93,8 +93,7 @@ class RepairHotspotProfile(BaseCapsule):
         dns = self._original_dns_name
         if loc is None or pool is None or dns is None:
             raise ValueError(
-                "original_* required for inverse; "
-                "capture from before_snapshot at plan build time"
+                "original_* required for inverse; capture from before_snapshot at plan build time"
             )
         parts = [
             f'[find name="{self._profile_name}"]',
@@ -135,9 +134,7 @@ class RepairBridgeBinding(BaseCapsule):
         return "repair_bridge_binding"
 
     def summary(self) -> str:
-        return (
-            f"Add bridge port: interface {self._interface_name} to bridge {self._bridge_name}"
-        )
+        return f"Add bridge port: interface {self._interface_name} to bridge {self._bridge_name}"
 
     def target_selector(self) -> TargetSelector:
         return TargetSelector(
@@ -149,7 +146,7 @@ class RepairBridgeBinding(BaseCapsule):
 
     def apply(self) -> list[RouterCommandSpec]:
         cmd = (
-            f'/interface bridge port add '
+            f"/interface bridge port add "
             f'bridge="{self._bridge_name}" '
             f'interface="{self._interface_name}" '
             f'comment="{self._comment_tag()}"'

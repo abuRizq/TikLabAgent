@@ -1,7 +1,8 @@
 """SQLite connection management and schema."""
 
-import aiosqlite
 from pathlib import Path
+
+import aiosqlite
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS audit_entries (

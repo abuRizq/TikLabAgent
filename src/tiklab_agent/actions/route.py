@@ -1,5 +1,6 @@
 """Route modification capsules for failover and load balancing."""
 
+from tiklab_agent.actions.capsule import BaseCapsule
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import ConnectivityImpact, RiskLevel
 from tiklab_agent.domain.models import (
@@ -7,7 +8,6 @@ from tiklab_agent.domain.models import (
     SnapshotSpec,
     TargetSelector,
 )
-from tiklab_agent.actions.capsule import BaseCapsule
 
 
 class UpdateRouteDistance(BaseCapsule):
@@ -59,7 +59,7 @@ class UpdateRouteDistance(BaseCapsule):
     def apply(self) -> list[RouterCommandSpec]:
         return [
             RouterCommandSpec(
-                command=f'/ip route set [{self._route_selector}] distance={self._new_distance}',
+                command=f"/ip route set [{self._route_selector}] distance={self._new_distance}",
                 comment=f"distance={self._new_distance}",
             )
         ]
@@ -85,7 +85,7 @@ class UpdateRouteDistance(BaseCapsule):
             )
         return [
             RouterCommandSpec(
-                command=f'/ip route set [{self._route_selector}] distance={dist}',
+                command=f"/ip route set [{self._route_selector}] distance={dist}",
                 comment=f"distance={dist}",
             )
         ]

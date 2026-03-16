@@ -2,7 +2,6 @@
 
 import asyncio
 import sys
-from pathlib import Path
 
 from tiklab_agent.config import AgentSettings
 from tiklab_agent.domain.enums import FlowPhase
@@ -147,7 +146,7 @@ async def _approve(session_id: str) -> None:
         await conn.close()
         return
     await engine.approve(ctx, approver="cli")
-    print("Approved. Execute via review UI or POST /sessions/{}/execute".format(session_id))
+    print(f"Approved. Execute via review UI or POST /sessions/{session_id}/execute")
     await conn.close()
 
 

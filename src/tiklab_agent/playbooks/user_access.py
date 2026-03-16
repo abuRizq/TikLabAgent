@@ -3,6 +3,7 @@
 import re
 from datetime import datetime, timedelta
 
+from tiklab_agent.actions.user_caps import AssignExistingUserToGroup
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import DiagnosisOutcome, RiskLevel
 from tiklab_agent.domain.models import (
@@ -18,8 +19,6 @@ from tiklab_agent.domain.models import (
     RollbackPlan,
     SessionContext,
 )
-from tiklab_agent.actions.user_caps import AssignExistingUserToGroup
-from tiklab_agent.playbooks.protocol import Playbook
 
 # Hypothesis IDs used by build_plan to select capsules
 H_GROUP_MISMATCH = "user_group_mismatch"
@@ -188,9 +187,7 @@ class UserAccessRepairPlaybook:
         for u in users:
             name = u.get("name", "")
             orig_group = u.get("group", "")
-            if orig_group in FULL_ACCESS_GROUPS and _is_lockout_risk(
-                name, orig_group, users
-            ):
+            if orig_group in FULL_ACCESS_GROUPS and _is_lockout_risk(name, orig_group, users):
                 h_lockout = Hypothesis(
                     id=H_LOCKOUT_RISK,
                     description=(
@@ -209,8 +206,7 @@ class UserAccessRepairPlaybook:
             h = Hypothesis(
                 id="no_user_access_issue",
                 description=(
-                    "No clear user/group configuration issue detected; "
-                    "evidence may be incomplete"
+                    "No clear user/group configuration issue detected; evidence may be incomplete"
                 ),
                 confidence_score=0.5,
                 severity="low",
@@ -275,9 +271,7 @@ class UserAccessRepairPlaybook:
         if not capsules:
             raise ValueError("No repair capsules could be built from diagnosis")
 
-        fingerprint = (
-            ctx.router_identity.fingerprint if ctx.router_identity else "unknown"
-        )
+        fingerprint = ctx.router_identity.fingerprint if ctx.router_identity else "unknown"
         return ActionPlan(
             id=f"plan-{ctx.id}",
             session_id=ctx.id,
@@ -296,9 +290,7 @@ class UserAccessRepairPlaybook:
         if not plan.capsules:
             raise ValueError("Plan has no capsules")
 
-    def preflight(
-        self, ctx: SessionContext, plan: ActionPlan
-    ) -> PreflightResult:
+    def preflight(self, ctx: SessionContext, plan: ActionPlan) -> PreflightResult:
         """Preflight runs via execution layer; return pass for playbook-level check."""
         return PreflightResult(
             passed=True,

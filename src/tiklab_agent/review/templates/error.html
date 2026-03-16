@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error — TikLabAgent{% endblock %}
+{% block content %}
+<h1>Error</h1>
+<div class="error-box">
+  <p><strong>{{ status_code }}</strong> {{ detail }}</p>
+</div>
+<p><a href="/">← Back to Home</a></p>
+{% endblock %}

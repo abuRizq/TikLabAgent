@@ -1,6 +1,5 @@
 """Preflight drift checker — compare snapshots and verify identity before execution."""
 
-from tiklab_agent.domain.commands import RouterCommandResult, RouterCommandSpec
 from tiklab_agent.domain.identity import RouterIdentity
 from tiklab_agent.domain.models import ActionPlan, PreflightResult
 from tiklab_agent.routeros.gateway import RouterGateway

@@ -1,5 +1,6 @@
 """User access repair capsules: AssignExistingUserToGroup."""
 
+from tiklab_agent.actions.capsule import BaseCapsule
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import ConnectivityImpact, RiskLevel
 from tiklab_agent.domain.models import (
@@ -8,7 +9,6 @@ from tiklab_agent.domain.models import (
     SnapshotSpec,
     TargetSelector,
 )
-from tiklab_agent.actions.capsule import BaseCapsule
 
 # Groups that grant full administrative access; demoting the only user in these risks lockout
 FULL_ACCESS_GROUPS = frozenset({"full"})
@@ -39,9 +39,8 @@ class AssignExistingUserToGroup(BaseCapsule):
         return "assign_existing_user_to_group"
 
     def summary(self) -> str:
-        return (
-            f"Assign user '{self._username}' to group '{self._target_group}'"
-            + (f" (from '{self._original_group}')" if self._original_group else "")
+        return f"Assign user '{self._username}' to group '{self._target_group}'" + (
+            f" (from '{self._original_group}')" if self._original_group else ""
         )
 
     def target_selector(self) -> TargetSelector:
@@ -88,7 +87,7 @@ class AssignExistingUserToGroup(BaseCapsule):
                 check_command=RouterCommandSpec(
                     command=f'/user print detail where name="{self._username}"'
                 ),
-                success_pattern=f'group={self._target_group}',
+                success_pattern=f"group={self._target_group}",
                 failure_pattern=None,
             )
         ]

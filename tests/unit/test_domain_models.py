@@ -79,21 +79,22 @@ def test_action_plan_plan_hash() -> None:
 
 
 def test_approval_ticket_is_expired() -> None:
-    past = datetime.now() - timedelta(minutes=1)
+    past_created = datetime.now() - timedelta(minutes=11)
+    past_expires = datetime.now() - timedelta(minutes=1)  # expired but > created_at
     future = datetime.now() + timedelta(minutes=10)
     ticket = ApprovalTicket(
         id="t1",
         plan_hash="h",
         router_fingerprint="f",
-        created_at=past,
-        expires_at=past,
+        created_at=past_created,
+        expires_at=past_expires,
     )
     assert ticket.is_expired
     ticket2 = ApprovalTicket(
         id="t2",
         plan_hash="h",
         router_fingerprint="f",
-        created_at=past,
+        created_at=past_created,
         expires_at=future,
     )
     assert not ticket2.is_expired

@@ -21,9 +21,7 @@ def store_export_baseline(
     return str(path)
 
 
-def store_backup_ref(
-    artifacts_root: str, session_id: str, backup_filename: str
-) -> str:
+def store_backup_ref(artifacts_root: str, session_id: str, backup_filename: str) -> str:
     """Record backup filename (backup stays on router). Returns metadata path."""
     session_dir = get_session_dir(artifacts_root, session_id)
     path = session_dir / "backup_ref.txt"
@@ -68,9 +66,7 @@ def load_artifact(artifacts_root: str, session_id: str, relative_path: str) -> s
     return path.read_text(encoding="utf-8")
 
 
-def list_session_artifacts(
-    artifacts_root: str, session_id: str
-) -> list[tuple[str, str]]:
+def list_session_artifacts(artifacts_root: str, session_id: str) -> list[tuple[str, str]]:
     """List (artifact_type, file_path) for a session."""
     session_dir = Path(artifacts_root) / "sessions" / session_id
     if not session_dir.exists():

@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Diagnosis — TikLabAgent{% endblock %}
+{% block nav_breadcrumb %}
+{% if session %}<span class="breadcrumb"> / <a href="/sessions/{{ session.id }}/view">Session</a> / Diagnosis</span>{% endif %}
+{% endblock %}
 {% block content %}
 <h1>Diagnosis</h1>
 {% if advisory %}
@@ -55,8 +58,13 @@
 {% else %}
 <p>No diagnosis or advisory yet.</p>
 {% endif %}
-{% if session.plan and session.phase == "pending_approval" %}
-<p><a href="/sessions/{{ session.id }}/plan/view">Review & Approve Plan</a></p>
-{% endif %}
-<a href="/sessions/{{ session.id }}/view">Back to Session</a>
+<p>
+  <a href="/sessions/{{ session.id }}/view">← Back to Session</a>
+  {% if session.plan and session.phase == "pending_approval" %}
+  | <a href="/sessions/{{ session.id }}/plan/view">Review & Approve Plan →</a>
+  {% endif %}
+  {% if session.execution %}
+  | <a href="/sessions/{{ session.id }}/execution/view">View Execution</a>
+  {% endif %}
+</p>
 {% endblock %}

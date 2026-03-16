@@ -10,7 +10,10 @@ from tiklab_agent.domain.models import (
     RollbackPlan,
 )
 from tiklab_agent.health.checks import run_health_checks
+from tiklab_agent.log import get_logger
 from tiklab_agent.routeros.gateway import RouterGateway
+
+logger = get_logger("rollback.orchestrator")
 
 
 def _build_rollback_plan(plan: ActionPlan, execution: ExecutionResult) -> RollbackPlan:
@@ -46,6 +49,13 @@ async def execute_rollback(
     total = sum(len(c.inverse_steps) for c in rollback.inverse_capsules)
     executed = 0
 
+    logger.info(
+        "rollback_started",
+        extra={
+            "session_id": ctx.id,
+            "inverse_capsules_count": len(rollback.inverse_capsules),
+        },
+    )
     await ledger.record(
         ctx.id,
         FlowPhase.RECOVER,
@@ -162,6 +172,10 @@ async def execute_rollback(
             outcome="success",
         )
 
+    logger.info(
+        "rollback_complete",
+        extra={"session_id": ctx.id, "inverse_steps_executed": executed},
+    )
     await ledger.record(
         ctx.id,
         FlowPhase.RECOVER,

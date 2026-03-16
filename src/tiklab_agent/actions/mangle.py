@@ -1,5 +1,6 @@
 """Mangle rule capsules for PCC and load balancing."""
 
+from tiklab_agent.actions.capsule import BaseCapsule
 from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import ConnectivityImpact, RiskLevel
 from tiklab_agent.domain.models import (
@@ -7,7 +8,6 @@ from tiklab_agent.domain.models import (
     SnapshotSpec,
     TargetSelector,
 )
-from tiklab_agent.actions.capsule import BaseCapsule
 
 
 class AddMangleRule(BaseCapsule):
@@ -154,8 +154,8 @@ class RemoveMangleRule(BaseCapsule):
 
     def inverse(self) -> list[RouterCommandSpec]:
         parts = [
-            f'chain={self._restore_chain}',
-            f'action={self._restore_action}',
+            f"chain={self._restore_chain}",
+            f"action={self._restore_action}",
             f'comment="{self._target_comment}"',
         ]
         if self._restore_new_connection_mark:
