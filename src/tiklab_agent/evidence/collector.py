@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 
+from tiklab_agent.domain.commands import RouterCommandSpec
 from tiklab_agent.domain.enums import EvidenceSource
 from tiklab_agent.domain.models import (
     EvidenceBundle,
@@ -14,6 +15,22 @@ from tiklab_agent.domain.models import (
 from tiklab_agent.evidence.probes import ProbeRunner
 from tiklab_agent.evidence.telemetry import collect_telemetry
 from tiklab_agent.routeros.gateway import RouterGateway
+
+# Hotspot-specific evidence commands (bridge, hotspot, DHCP)
+HOTSPOT_EVIDENCE_COMMANDS = [
+    RouterCommandSpec(command="/interface bridge port print detail"),
+    RouterCommandSpec(command="/ip hotspot print detail"),
+    RouterCommandSpec(command="/ip hotspot profile print detail"),
+    RouterCommandSpec(command="/ip dhcp-server print detail"),
+    RouterCommandSpec(command="/ip address print"),
+]
+HOTSPOT_EVIDENCE_TOPICS = [
+    "bridge_ports",
+    "hotspot_server",
+    "hotspot_profile",
+    "dhcp_server",
+    "ip_address",
+]
 
 
 async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
@@ -82,6 +99,36 @@ async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
                 error=str(e),
             )
         )
+
+    # Hotspot-specific evidence (bridge, hotspot, DHCP)
+    try:
+        results = await gateway.run_many(HOTSPOT_EVIDENCE_COMMANDS)
+        for topic, result in zip(HOTSPOT_EVIDENCE_TOPICS, results):
+            bundle.items.append(
+                EvidenceItem(
+                    id=str(uuid.uuid4()),
+                    source=EvidenceSource.COMMAND_OUTPUT,
+                    topic=topic,
+                    raw_output=result.raw_output if result.success else "",
+                    collected_at=datetime.now(),
+                    collection_method="hotspot_evidence",
+                    error=result.error_message if not result.success else None,
+                )
+            )
+    except Exception as e:
+        bundle.missing_sources.append("hotspot_evidence")
+        for topic in HOTSPOT_EVIDENCE_TOPICS:
+            bundle.items.append(
+                EvidenceItem(
+                    id=str(uuid.uuid4()),
+                    source=EvidenceSource.COMMAND_OUTPUT,
+                    topic=topic,
+                    raw_output="",
+                    collected_at=datetime.now(),
+                    collection_method="hotspot_evidence",
+                    error=str(e),
+                )
+            )
 
     # Logs
     try:
