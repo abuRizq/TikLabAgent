@@ -1,0 +1,156 @@
+"""EvidenceCollector — orchestrates telemetry and probes, wraps results in EvidenceBundle."""
+
+import uuid
+from datetime import datetime
+
+from tiklab_agent.domain.enums import EvidenceSource
+from tiklab_agent.domain.models import (
+    EvidenceBundle,
+    EvidenceItem,
+    ProbeResult,
+    ProbeSpec,
+    TelemetryRecord,
+)
+from tiklab_agent.evidence.probes import ProbeRunner
+from tiklab_agent.evidence.telemetry import collect_telemetry
+from tiklab_agent.routeros.gateway import RouterGateway
+
+
+async def collect_evidence(gateway: RouterGateway) -> EvidenceBundle:
+    """
+    Collect multi-source evidence: config export, telemetry, probes, logs.
+    Records missing sources and handles per-command errors gracefully.
+    """
+    bundle = EvidenceBundle(
+        collection_started_at=datetime.now(),
+        collection_completed_at=None,
+        missing_sources=[],
+    )
+
+    # Config export
+    try:
+        export_output = await gateway.export_compact()
+        bundle.items.append(
+            EvidenceItem(
+                id=str(uuid.uuid4()),
+                source=EvidenceSource.CONFIG_EXPORT,
+                topic="config_export",
+                raw_output=export_output,
+                collected_at=datetime.now(),
+                collection_method="export_compact",
+            )
+        )
+    except Exception as e:
+        bundle.missing_sources.append("config_export")
+        bundle.items.append(
+            EvidenceItem(
+                id=str(uuid.uuid4()),
+                source=EvidenceSource.CONFIG_EXPORT,
+                topic="config_export",
+                raw_output="",
+                collected_at=datetime.now(),
+                collection_method="export_compact",
+                error=str(e),
+            )
+        )
+
+    # Telemetry
+    try:
+        records = await collect_telemetry(gateway)
+        for rec in records:
+            bundle.items.append(
+                EvidenceItem(
+                    id=str(uuid.uuid4()),
+                    source=EvidenceSource.TELEMETRY,
+                    topic=rec.topic,
+                    raw_output=rec.raw_output,
+                    collected_at=rec.collected_at,
+                    collection_method="collect_telemetry",
+                    structured_data={"parsed": rec.parsed} if rec.parsed else None,
+                )
+            )
+    except Exception as e:
+        bundle.missing_sources.append("telemetry")
+        bundle.items.append(
+            EvidenceItem(
+                id=str(uuid.uuid4()),
+                source=EvidenceSource.TELEMETRY,
+                topic="telemetry",
+                raw_output="",
+                collected_at=datetime.now(),
+                collection_method="collect_telemetry",
+                error=str(e),
+            )
+        )
+
+    # Logs
+    try:
+        logs = await gateway.fetch_logs(limit=100)
+        log_text = "\n".join(
+            f"{l.timestamp} {l.topic} {l.message}" for l in logs
+        )
+        bundle.items.append(
+            EvidenceItem(
+                id=str(uuid.uuid4()),
+                source=EvidenceSource.LOG,
+                topic="log",
+                raw_output=log_text,
+                collected_at=datetime.now(),
+                collection_method="fetch_logs",
+            )
+        )
+    except Exception as e:
+        bundle.missing_sources.append("log")
+        bundle.items.append(
+            EvidenceItem(
+                id=str(uuid.uuid4()),
+                source=EvidenceSource.LOG,
+                topic="log",
+                raw_output="",
+                collected_at=datetime.now(),
+                collection_method="fetch_logs",
+                error=str(e),
+            )
+        )
+
+    # Basic ping probe to default gateway (8.8.8.8 as fallback)
+    try:
+        probe_spec = ProbeSpec(
+            probe_type="ping",
+            target="8.8.8.8",
+            count=3,
+            timeout_seconds=5,
+        )
+        runner = ProbeRunner(gateway)
+        result = await runner.run(probe_spec)
+        bundle.items.append(
+            EvidenceItem(
+                id=str(uuid.uuid4()),
+                source=EvidenceSource.PROBE,
+                topic="ping_default",
+                raw_output=result.raw_output,
+                collected_at=datetime.now(),
+                collection_method="probe",
+                structured_data={
+                    "success": result.success,
+                    "loss_percent": result.loss_percent,
+                    "packets_received": result.packets_received,
+                },
+            )
+        )
+    except Exception as e:
+        bundle.missing_sources.append("probe_ping")
+        bundle.items.append(
+            EvidenceItem(
+                id=str(uuid.uuid4()),
+                source=EvidenceSource.PROBE,
+                topic="ping_default",
+                raw_output="",
+                collected_at=datetime.now(),
+                collection_method="probe",
+                error=str(e),
+            )
+        )
+
+    bundle.collection_completed_at = datetime.now()
+    return bundle

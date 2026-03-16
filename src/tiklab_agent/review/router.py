@@ -1,0 +1,167 @@
+"""FastAPI review routes for session and diagnosis."""
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from tiklab_agent.domain.models import ProblemInput
+from tiklab_agent.flow.engine import DynamicFlowEngine
+from tiklab_agent.store.sessions import load_session
+
+router = APIRouter(prefix="", tags=["review"])
+
+
+def get_db(request: Request):
+    return request.app.state.db
+
+
+def get_settings(request: Request):
+    return request.app.state.settings
+
+
+def get_engine(request: Request) -> DynamicFlowEngine:
+    return DynamicFlowEngine(
+        db_conn=request.app.state.db,
+        settings=request.app.state.settings,
+    )
+
+
+@router.post("/sessions")
+async def create_session(
+    request: Request,
+    engine: DynamicFlowEngine = Depends(get_engine),
+):
+    """Start a new session from problem description."""
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        body = await request.json()
+        input_data = ProblemInput(**body)
+    else:
+        form = await request.form()
+        desc = form.get("description", "")
+        if not desc:
+            raise HTTPException(status_code=400, detail="description required")
+        input_data = ProblemInput(description=str(desc))
+    ctx = await engine.start_session(input_data)
+    if "application/json" in content_type:
+        return {"session_id": ctx.id, "phase": ctx.phase}
+    return RedirectResponse(
+        url=f"/sessions/{ctx.id}/view",
+        status_code=303,
+    )
+
+
+@router.get("/sessions/{session_id}")
+async def get_session(
+    session_id: str,
+    request: Request,
+):
+    """Get session status from store."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return ctx.model_dump(mode="json")
+
+
+@router.get("/sessions/{session_id}/diagnosis")
+async def get_diagnosis(
+    session_id: str,
+    request: Request,
+):
+    """Get diagnosis result or advisory for session."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if ctx.diagnosis is None and ctx.advisory_result is None:
+        return {"status": "pending", "phase": ctx.phase}
+    if ctx.advisory_result is not None:
+        return {"type": "advisory", "data": ctx.advisory_result.model_dump(mode="json")}
+    return {"type": "diagnosis", "data": ctx.diagnosis.model_dump(mode="json")}
+
+
+@router.post("/sessions/{session_id}/explore")
+async def run_explore(
+    session_id: str,
+    request: Request,
+    engine: DynamicFlowEngine = Depends(get_engine),
+):
+    """Run evidence collection for session."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    await engine.explore(ctx)
+    return RedirectResponse(
+        url=f"/sessions/{session_id}/view",
+        status_code=303,
+    )
+
+
+@router.post("/sessions/{session_id}/converge")
+async def run_converge(
+    session_id: str,
+    request: Request,
+    engine: DynamicFlowEngine = Depends(get_engine),
+):
+    """Run diagnosis convergence for session."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    await engine.converge(ctx)
+    return RedirectResponse(
+        url=f"/sessions/{session_id}/diagnosis/view",
+        status_code=303,
+    )
+
+
+@router.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    """Serve session list."""
+    from tiklab_agent.store.sessions import list_active_sessions
+
+    db = request.app.state.db
+    sessions = await list_active_sessions(db)
+    templates: Jinja2Templates = request.app.state.templates
+    return templates.TemplateResponse(
+        "session.html",
+        {"request": request, "session": None, "sessions": sessions},
+    )
+
+
+@router.get("/sessions/{session_id}/view", response_class=HTMLResponse)
+async def session_view(session_id: str, request: Request):
+    """Serve session detail template."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    templates: Jinja2Templates = request.app.state.templates
+    from tiklab_agent.store.sessions import list_active_sessions
+
+    sessions = await list_active_sessions(db)
+    return templates.TemplateResponse(
+        "session.html",
+        {"request": request, "session": ctx, "sessions": sessions},
+    )
+
+
+@router.get("/sessions/{session_id}/diagnosis/view", response_class=HTMLResponse)
+async def diagnosis_view(session_id: str, request: Request):
+    """Serve diagnosis template."""
+    db = request.app.state.db
+    ctx = await load_session(db, session_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    templates: Jinja2Templates = request.app.state.templates
+    return templates.TemplateResponse(
+        "diagnosis.html",
+        {
+            "request": request,
+            "session": ctx,
+            "diagnosis": ctx.diagnosis,
+            "advisory": ctx.advisory_result,
+        },
+    )

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Session — TikLabAgent{% endblock %}
+{% block content %}
+<h1>TikLabAgent</h1>
+<h2>New Session</h2>
+<form action="/sessions" method="post">
+    <input type="text" name="description" placeholder="Describe the problem..." style="width: 400px;" required />
+    <button type="submit">Start Diagnosis</button>
+</form>
+<hr />
+<h2>Session</h2>
+{% if session %}
+<p><strong>Problem:</strong> {{ session.problem_description }}</p>
+<p><strong>Phase:</strong> {{ session.phase }}</p>
+<p><strong>Evidence items:</strong> {{ session.evidence.items|length }}</p>
+{% if session.phase == "explore" %}
+<form action="/sessions/{{ session.id }}/explore" method="post">
+    <button type="submit">Collect Evidence</button>
+</form>
+{% endif %}
+{% if session.phase == "explore" and session.evidence.items %}
+<form action="/sessions/{{ session.id }}/converge" method="post">
+    <button type="submit">Run Diagnosis</button>
+</form>
+{% endif %}
+{% if session.phase == "advisory" or session.diagnosis %}
+<a href="/sessions/{{ session.id }}/diagnosis/view">View Diagnosis</a>
+{% endif %}
+{% else %}
+<p>No session selected.</p>
+{% endif %}
+{% if sessions %}
+<h2>Recent Sessions</h2>
+<ul>
+{% for sid, desc, _ in sessions %}
+<li><a href="/sessions/{{ sid }}/view">{{ desc|truncate(60) }}</a></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

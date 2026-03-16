@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Diagnosis — TikLabAgent{% endblock %}
+{% block content %}
+<h1>Diagnosis</h1>
+{% if advisory %}
+<h2>Advisory</h2>
+<p><strong>Reason:</strong> {{ advisory.reason }}</p>
+<p><strong>Confidence:</strong> {{ "%.0f"|format(advisory.confidence * 100) }}%</p>
+{% if advisory.anomaly_notes %}
+<h3>Anomaly Notes</h3>
+<ul>
+{% for note in advisory.anomaly_notes %}
+<li>{{ note }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if advisory.manual_steps %}
+<h3>Manual Steps</h3>
+<ol>
+{% for step in advisory.manual_steps %}
+<li>{{ step }}</li>
+{% endfor %}
+</ol>
+{% endif %}
+{% if advisory.probable_causes %}
+<h3>Probable Causes</h3>
+<ul>
+{% for h in advisory.probable_causes %}
+<li>{{ h.description }} (confidence: {{ "%.0f"|format(h.confidence_score * 100) }}%)</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% elif diagnosis %}
+<h2>Diagnosis Result</h2>
+<p><strong>Outcome:</strong> {{ diagnosis.outcome }}</p>
+<p><strong>Confidence:</strong> {{ "%.0f"|format(diagnosis.confidence * 100) }}%</p>
+{% if diagnosis.leading_hypothesis %}
+<h3>Leading Hypothesis</h3>
+<p>{{ diagnosis.leading_hypothesis.description }}</p>
+<p>Confidence: {{ "%.0f"|format(diagnosis.leading_hypothesis.confidence_score * 100) }}%</p>
+<p>Severity: {{ diagnosis.leading_hypothesis.severity }}</p>
+{% endif %}
+{% if diagnosis.hypotheses %}
+<h3>All Hypotheses</h3>
+<ul>
+{% for h in diagnosis.hypotheses %}
+<li>
+  {{ h.description }}
+  <span class="confidence">({{ "%.0f"|format(h.confidence_score * 100) }}%)</span>
+  {% if h.evidence_refs %} — refs: {{ h.evidence_refs|join(", ") }}{% endif %}
+</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% else %}
+<p>No diagnosis or advisory yet.</p>
+{% endif %}
+<a href="/sessions/{{ session.id }}/view">Back to Session</a>
+{% endblock %}
