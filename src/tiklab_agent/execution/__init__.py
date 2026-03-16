@@ -1,0 +1,1 @@
+"""Safe stepwise capsule execution."""

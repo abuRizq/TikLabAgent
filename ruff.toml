@@ -1,0 +1,22 @@
+# TikLabAgent linting and formatting configuration
+# See https://docs.astral.sh/ruff/
+
+line-length = 99
+target-version = "py313"
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "I",   # isort
+    "N",   # pep8-naming
+    "W",   # pycodestyle warnings
+    "UP",  # pyupgrade
+]
+ignore = []
+
+[lint.isort]
+known-first-party = ["tiklab_agent"]
+
+[format]
+quote-style = "double"

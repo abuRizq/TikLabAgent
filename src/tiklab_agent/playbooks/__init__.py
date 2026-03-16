@@ -1,0 +1,1 @@
+"""Playbook protocol and registry."""
