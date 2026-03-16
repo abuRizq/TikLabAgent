@@ -55,5 +55,8 @@
 {% else %}
 <p>No diagnosis or advisory yet.</p>
 {% endif %}
+{% if session.plan and session.phase == "pending_approval" %}
+<p><a href="/sessions/{{ session.id }}/plan/view">Review & Approve Plan</a></p>
+{% endif %}
 <a href="/sessions/{{ session.id }}/view">Back to Session</a>
 {% endblock %}

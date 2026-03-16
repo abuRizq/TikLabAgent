@@ -1,6 +1,6 @@
 """Flow transition guards and validators."""
 
-from tiklab_agent.domain.enums import FlowPhase
+from tiklab_agent.domain.enums import ApprovalState, FlowPhase
 
 
 class InvalidTransitionError(Exception):
@@ -32,6 +32,15 @@ def can_converge_to_advisory(ctx) -> bool:
 def can_converge_to_pending_approval(ctx) -> bool:
     """CONVERGE → PENDING_APPROVAL: plan ready (US2)."""
     return ctx.phase == FlowPhase.CONVERGE and ctx.plan is not None
+
+
+def can_pending_approval_to_act(ctx) -> bool:
+    """PENDING_APPROVAL → ACT: approved and preflight clean."""
+    return (
+        ctx.phase == FlowPhase.PENDING_APPROVAL
+        and ctx.approval is not None
+        and ctx.approval.state == ApprovalState.APPROVED
+    )
 
 
 def validate_transition(from_phase: FlowPhase, to_phase: FlowPhase) -> None:

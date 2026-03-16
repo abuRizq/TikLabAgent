@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Plan Review — TikLabAgent{% endblock %}
+{% block content %}
+<h1>Plan Review</h1>
+<p><strong>Session:</strong> {{ session.id }}</p>
+<p><strong>Diagnosis Summary:</strong> {{ artifact.diagnosis_summary }}</p>
+<p><strong>Risk Level:</strong> {{ artifact.risk_level }}</p>
+{% if artifact.seconds_until_expiry is not none %}
+<p><strong>Approval expires in:</strong> {{ "%.0f"|format(artifact.seconds_until_expiry / 60) }} minutes</p>
+{% endif %}
+<h2>Capsules</h2>
+<table border="1" cellpadding="8" style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr>
+  <th>#</th>
+  <th>ID</th>
+  <th>Summary</th>
+  <th>Commands</th>
+  <th>Inverse Steps</th>
+  <th>Impact</th>
+  <th>Risk</th>
+</tr>
+</thead>
+<tbody>
+{% for cap in artifact.capsule_summaries %}
+<tr>
+  <td>{{ cap.index }}</td>
+  <td>{{ cap.id }}</td>
+  <td>{{ cap.summary }}</td>
+  <td><pre>{% for cmd in cap.commands %}{{ cmd }}{% if not loop.last %}<br/>{% endif %}{% endfor %}</pre></td>
+  <td><pre>{% for inv in cap.inverse_steps %}{{ inv }}{% if not loop.last %}<br/>{% endif %}{% endfor %}</pre></td>
+  <td>{{ cap.connectivity_impact }}</td>
+  <td>{{ cap.risk_level }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+<hr/>
+{% if session.approval and session.approval.state == "pending" %}
+<form action="/sessions/{{ session.id }}/approve" method="post" style="display: inline;">
+  <button type="submit">Approve</button>
+</form>
+<form action="/sessions/{{ session.id }}/reject" method="post" style="display: inline;">
+  <input type="text" name="reason" placeholder="Rejection reason (optional)" />
+  <button type="submit">Reject</button>
+</form>
+{% elif session.approval and session.approval.state == "approved" %}
+<p><strong>Status:</strong> Approved</p>
+<form action="/sessions/{{ session.id }}/execute" method="post">
+  <button type="submit">Execute Plan</button>
+</form>
+{% endif %}
+<p><a href="/sessions/{{ session.id }}/diagnosis/view">Back to Diagnosis</a></p>
+{% endblock %}

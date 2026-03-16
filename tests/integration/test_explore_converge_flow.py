@@ -30,9 +30,13 @@ def fake_gateway():
 
 @pytest.fixture
 def engine(db_conn, fake_gateway):
-    """Flow engine with fake gateway."""
+    """Flow engine with fake gateway and test playbook."""
     from tiklab_agent.config import RouterConnection
 
+    from tests.mocks.test_playbook import TestPlaybook
+
+    registry = __import__("tiklab_agent.playbooks.registry", fromlist=["PlaybookRegistry"]).PlaybookRegistry()
+    registry.register(TestPlaybook())
     settings = AgentSettings(
         router=RouterConnection(host="localhost", port=22),
         db_path=":memory:",
@@ -40,6 +44,7 @@ def engine(db_conn, fake_gateway):
     return DynamicFlowEngine(
         db_conn=db_conn,
         settings=settings,
+        registry=registry,
         gateway=fake_gateway,
     )
 

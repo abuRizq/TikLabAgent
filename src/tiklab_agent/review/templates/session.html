@@ -26,6 +26,9 @@
 {% if session.phase == "advisory" or session.diagnosis %}
 <a href="/sessions/{{ session.id }}/diagnosis/view">View Diagnosis</a>
 {% endif %}
+{% if session.phase == "pending_approval" and session.plan %}
+<a href="/sessions/{{ session.id }}/plan/view">Review Plan</a>
+{% endif %}
 {% else %}
 <p>No session selected.</p>
 {% endif %}

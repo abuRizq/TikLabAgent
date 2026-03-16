@@ -1,12 +1,25 @@
-"""DynamicFlowEngine — state machine coordinator for US1 (explore, converge, advisory)."""
+"""DynamicFlowEngine — state machine coordinator for US1+US2 (explore, converge, approval, execute)."""
 
 import uuid
 from datetime import datetime
 
+from tiklab_agent.approval.controller import (
+    approve as approve_ticket,
+    invalidate_on_drift,
+    reject as reject_ticket,
+    validate_approval_for_execution,
+)
 from tiklab_agent.audit.ledger import AuditLedger
 from tiklab_agent.config import AgentSettings, RouterConnection
-from tiklab_agent.domain.enums import FlowPhase
-from tiklab_agent.domain.models import ConvergeResult, DiagnosisOutcome, ProblemInput, SessionContext
+from tiklab_agent.domain.enums import ApprovalState, FlowPhase
+from tiklab_agent.domain.models import (
+    ConvergeResult,
+    DiagnosisOutcome,
+    ProblemInput,
+    SessionContext,
+)
+from tiklab_agent.execution.executor import execute_plan
+from tiklab_agent.execution.preflight import run_preflight
 from tiklab_agent.flow.states import run_advisory, run_converge, run_explore
 from tiklab_agent.flow.transitions import validate_transition
 from tiklab_agent.playbooks.registry import PlaybookRegistry
@@ -144,6 +157,7 @@ class DynamicFlowEngine:
             self._registry,
             llm_model=self._settings.llm_model,
             confidence_threshold=self._settings.default_confidence_threshold,
+            approval_expiry_seconds=self._settings.approval_expiry_seconds,
         )
 
         contradictions = bool(ctx.diagnosis and ctx.diagnosis.evidence_contradictions)
@@ -207,3 +221,95 @@ class DynamicFlowEngine:
         if ctx.router_port is not None:
             conn.port = ctx.router_port
         return ScrapliRouterGateway(conn)
+
+    async def await_approval(self, ctx: SessionContext) -> ApprovalState:
+        """Return current approval state. For HTTP, approval happens via POST."""
+        if ctx.approval is None:
+            return ApprovalState.PENDING
+        return ctx.approval.state
+
+    async def approve(self, ctx: SessionContext, *, approver: str = "operator") -> None:
+        """Approve the plan. Updates ctx.approval in place."""
+        if ctx.approval is None or ctx.plan is None:
+            return
+        approve_ticket(ctx.approval, approver=approver)
+        ctx.phase = FlowPhase.ACT
+        ctx.updated_at = datetime.now()
+        await save_session(self._conn, ctx)
+        await self._ledger.record(
+            ctx.id,
+            FlowPhase.PENDING_APPROVAL,
+            "approve",
+            inputs={"approver": approver},
+            outcome="approved",
+        )
+
+    async def reject(self, ctx: SessionContext, *, reason: str = "") -> None:
+        """Reject the plan. Updates ctx.approval, transitions to terminal."""
+        if ctx.approval is None:
+            return
+        reject_ticket(ctx.approval, reason=reason)
+        ctx.phase = FlowPhase.ADVISORY
+        ctx.updated_at = datetime.now()
+        await save_session(self._conn, ctx)
+        await self._ledger.record(
+            ctx.id,
+            FlowPhase.PENDING_APPROVAL,
+            "reject",
+            inputs={"reason": reason},
+            outcome="rejected",
+        )
+
+    async def execute(self, ctx: SessionContext):
+        """Run preflight drift check, then execute capsules stepwise."""
+        validate_transition(ctx.phase, FlowPhase.ACT)
+        if ctx.plan is None or ctx.approval is None:
+            return None
+        gateway = self._gateway_for(ctx)
+        try:
+            await gateway.connect()
+            identity = await gateway.fetch_identity()
+            preflight = await run_preflight(gateway, ctx.plan, identity)
+            if not preflight.passed:
+                invalidate_on_drift(ctx.approval)
+                ctx.phase = FlowPhase.CONVERGE
+                ctx.updated_at = datetime.now()
+                await save_session(self._conn, ctx)
+                await self._ledger.record(
+                    ctx.id,
+                    FlowPhase.ACT,
+                    "preflight_failed",
+                    outcome="drift_invalidated",
+                    error=preflight.details,
+                )
+                return None
+            valid, reason = validate_approval_for_execution(
+                ctx.approval, ctx.plan, preflight
+            )
+            if not valid:
+                invalidate_on_drift(ctx.approval)
+                ctx.phase = FlowPhase.CONVERGE
+                ctx.updated_at = datetime.now()
+                await save_session(self._conn, ctx)
+                return None
+            result = await execute_plan(
+                gateway,
+                ctx.plan,
+                ctx,
+                ledger=self._ledger,
+                artifacts_root=self._settings.artifacts_dir,
+            )
+            ctx.execution = result
+            ctx.phase = FlowPhase.ADVISORY  # terminal for success
+            ctx.updated_at = datetime.now()
+            await save_session(self._conn, ctx)
+            await self._ledger.record(
+                ctx.id,
+                FlowPhase.ACT,
+                "execute_complete",
+                outputs={"outcome": result.outcome.value},
+                outcome=result.outcome.value,
+            )
+            return result
+        finally:
+            await gateway.disconnect()

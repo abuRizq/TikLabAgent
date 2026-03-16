@@ -74,7 +74,7 @@ class TestPlaybook:
         id="test_playbook",
         name="Test Playbook",
         domain="testing",
-        supported_intents=["test_intent", "identity_test"],
+        supported_intents=["test_intent", "identity_test", "load_balancing_broken"],
         risk_class=RiskLevel.LOW,
         requires_approval=True,
         default_confidence_threshold=0.5,

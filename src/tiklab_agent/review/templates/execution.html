@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Execution — TikLabAgent{% endblock %}
+{% block content %}
+<h1>Execution Result</h1>
+<p><strong>Session:</strong> {{ session.id }}</p>
+{% if execution %}
+<p><strong>Outcome:</strong> {{ execution.outcome }}</p>
+{% if execution.error %}
+<p><strong>Error:</strong> {{ execution.error }}</p>
+{% endif %}
+{% if execution.capsule_records %}
+<h2>Capsule Results</h2>
+<table border="1" cellpadding="8" style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr>
+  <th>Capsule ID</th>
+  <th>Outcome</th>
+  <th>Started</th>
+  <th>Completed</th>
+  <th>Error</th>
+</tr>
+</thead>
+<tbody>
+{% for rec in execution.capsule_records %}
+<tr>
+  <td>{{ rec.capsule_id }}</td>
+  <td>{{ rec.outcome or "—" }}</td>
+  <td>{{ rec.started_at }}</td>
+  <td>{{ rec.completed_at or "—" }}</td>
+  <td>{{ rec.error or "—" }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% else %}
+<p>No execution result yet.</p>
+{% endif %}
+<p><a href="/sessions/{{ session.id }}/plan/view">Back to Plan</a></p>
+<p><a href="/sessions/{{ session.id }}/view">Back to Session</a></p>
+{% endblock %}

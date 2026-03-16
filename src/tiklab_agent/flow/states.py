@@ -1,4 +1,4 @@
-"""Flow states: ExploreState, ConvergeState, AdvisoryState (US1)."""
+"""Flow states: ExploreState, ConvergeState, AdvisoryState, PendingApprovalState, ActState (US1+US2)."""
 
 import uuid
 from datetime import datetime
@@ -10,6 +10,9 @@ from tiklab_agent.domain.models import (
     SessionContext,
 )
 from tiklab_agent.evidence.collector import collect_evidence
+from tiklab_agent.planning.compiler import compile_plan
+from tiklab_agent.planning.constraint import evaluate_execution_eligibility
+from tiklab_agent.approval.controller import create_approval_ticket
 from tiklab_agent.playbooks.registry import PlaybookRegistry
 from tiklab_agent.reasoning.advisory_agent import generate_advisory
 from tiklab_agent.reasoning.hypothesis_agent import rank_hypotheses
@@ -37,6 +40,7 @@ async def run_converge(
     *,
     llm_model: str = "openai:gpt-4o",
     confidence_threshold: float = 0.80,
+    approval_expiry_seconds: int = 600,
 ) -> tuple[DiagnosisOutcome, FlowPhase, str | None]:
     """
     ConvergeState: normalize intent, match playbooks, diagnose, rank hypotheses.
@@ -139,6 +143,31 @@ async def run_converge(
     ctx.diagnosis = best_result
 
     if best_result.outcome == DiagnosisOutcome.PLAN_READY and best_result.confidence >= confidence_threshold:
+        eligible, reason = evaluate_execution_eligibility(
+            best_result, best_playbook, confidence_threshold=confidence_threshold
+        )
+        if not eligible:
+            return DiagnosisOutcome.ADVISORY_ONLY, FlowPhase.ADVISORY, None
+        try:
+            plan = await compile_plan(
+                ctx,
+                best_result,
+                best_playbook,
+                approval_expiry_seconds=approval_expiry_seconds,
+            )
+        except Exception as e:
+            ctx.diagnosis = DiagnosisResult(
+                hypotheses=best_result.hypotheses,
+                leading_hypothesis=best_result.leading_hypothesis,
+                outcome=DiagnosisOutcome.ADVISORY_ONLY,
+                confidence=best_result.confidence,
+                evidence_contradictions=best_result.evidence_contradictions,
+                matched_playbook_id=best_playbook.manifest.id,
+                advisory_notes=[f"Plan compilation failed: {e}"],
+            )
+            return DiagnosisOutcome.ADVISORY_ONLY, FlowPhase.ADVISORY, None
+        ctx.plan = plan
+        ctx.approval = create_approval_ticket(plan)
         return DiagnosisOutcome.PLAN_READY, FlowPhase.PENDING_APPROVAL, best_playbook.manifest.id
     return DiagnosisOutcome.ADVISORY_ONLY, FlowPhase.ADVISORY, None
 

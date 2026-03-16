@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from tiklab_agent.config import AgentSettings
+from tiklab_agent.domain.enums import FlowPhase
 from tiklab_agent.domain.models import ProblemInput
 from tiklab_agent.flow.engine import DynamicFlowEngine
 from tiklab_agent.store.sqlite import get_connection, init_schema
@@ -13,7 +14,7 @@ from tiklab_agent.store.sqlite import get_connection, init_schema
 def main() -> None:
     """Entry point for tiklab-agent command."""
     if len(sys.argv) < 2:
-        print("Usage: tiklab-agent serve | diagnose <description>")
+        print("Usage: tiklab-agent serve | diagnose | approve | reject <description>")
         sys.exit(1)
     cmd = sys.argv[1].lower()
     if cmd == "serve":
@@ -24,6 +25,19 @@ def main() -> None:
             sys.exit(1)
         desc = " ".join(sys.argv[2:])
         asyncio.run(_diagnose(desc))
+    elif cmd == "approve":
+        if len(sys.argv) < 3:
+            print("Usage: tiklab-agent approve <session_id>")
+            sys.exit(1)
+        session_id = sys.argv[2]
+        asyncio.run(_approve(session_id))
+    elif cmd == "reject":
+        if len(sys.argv) < 3:
+            print("Usage: tiklab-agent reject <session_id> [reason]")
+            sys.exit(1)
+        session_id = sys.argv[2]
+        reason = " ".join(sys.argv[3:]) if len(sys.argv) > 3 else ""
+        asyncio.run(_reject(session_id, reason))
     else:
         print(f"Unknown command: {cmd}")
         sys.exit(1)
@@ -96,4 +110,48 @@ async def _diagnose(description: str) -> None:
         for h in d.hypotheses:
             print(f"  - {h.description} ({h.confidence_score:.0%})")
 
+    if ctx.phase == FlowPhase.PENDING_APPROVAL and ctx.plan:
+        print("\n--- Plan Ready ---")
+        print(f"Plan ID: {ctx.plan.id}")
+        for i, cap in enumerate(ctx.plan.capsules, 1):
+            print(f"  {i}. {cap.summary} ({cap.id})")
+        print("\nRun: tiklab-agent approve", ctx.id)
+        print("Or: tiklab-agent reject", ctx.id, "[reason]")
+
+    await conn.close()
+
+
+async def _approve(session_id: str) -> None:
+    """Approve plan for execution."""
+    settings = AgentSettings()
+    conn = await get_connection(settings.db_path)
+    await init_schema(conn)
+    engine = DynamicFlowEngine(db_conn=conn, settings=settings)
+    from tiklab_agent.store.sessions import load_session
+
+    ctx = await load_session(conn, session_id)
+    if ctx is None:
+        print("Session not found:", session_id)
+        await conn.close()
+        return
+    await engine.approve(ctx, approver="cli")
+    print("Approved. Execute via review UI or POST /sessions/{}/execute".format(session_id))
+    await conn.close()
+
+
+async def _reject(session_id: str, reason: str) -> None:
+    """Reject the plan."""
+    settings = AgentSettings()
+    conn = await get_connection(settings.db_path)
+    await init_schema(conn)
+    engine = DynamicFlowEngine(db_conn=conn, settings=settings)
+    from tiklab_agent.store.sessions import load_session
+
+    ctx = await load_session(conn, session_id)
+    if ctx is None:
+        print("Session not found:", session_id)
+        await conn.close()
+        return
+    await engine.reject(ctx, reason=reason)
+    print("Rejected.")
     await conn.close()
